@@ -1,5 +1,7 @@
 # KPS Counter
 
+**Español** · [English](README.en.md)
+
 Contador de **pulsaciones por segundo (KPS)** para Windows 10/11 x64, pensado para osu!,
 osu!mania y juegos de ritmo. Un único `KPS-Counter.exe` de ~1,3 MB, portátil, sin instalación,
 escrito en Rust sobre la API Win32 (Raw Input + GDI).
