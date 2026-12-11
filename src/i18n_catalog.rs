@@ -1,0 +1,283 @@
+// Catálogo de textos de la interfaz: `Identificador => "English", "Español";`.
+// Marcadores: {0}, {1}… (mismos en todos los idiomas). Para añadir un idioma, añade una columna a
+// cada entrada (y una variante a `Lang` y a la macro `catalog!`).
+catalog! {
+    // ---- Pestañas -------------------------------------------------------------------------
+    TabDefaultName => "Tab {0}", "Pestaña {0}";
+
+    // ---- Presets: carga, validación y guardado --------------------------------------------
+    ErrFileMissing => "the file does not exist", "el archivo no existe";
+    ErrDamaged => "damaged file: {0}", "archivo dañado: {0}";
+    ErrNewerSchema => "created by a newer version of KPS Counter (schema_version {0}; this version supports up to {1})",
+        "creado por una versión más reciente de KPS Counter (schema_version {0}; esta versión admite hasta {1})";
+    ErrInvalidJson => "invalid JSON: {0}", "JSON inválido: {0}";
+    ErrNotJsonObject => "not a JSON object", "no es un objeto JSON";
+    ErrNoSchema => "missing schema_version: not a KPS Counter preset", "falta schema_version: no es un preset de KPS Counter";
+    ErrUnknownSchema => "unknown schema_version {0}", "schema_version {0} desconocida";
+    ErrSchemaBackup => "could not keep a copy of the original file before upgrading it to schema {0} ({1}); it will not be opened, so it stays unchanged",
+        "no se pudo guardar una copia del archivo original antes de actualizarlo al esquema {0} ({1}); no se abrirá para no modificarlo";
+    ErrSetAsideDamaged => "the damaged file could not be set aside; it will not be opened so it is not overwritten",
+        "no se pudo apartar el archivo dañado; no se abrirá para no sobrescribirlo";
+    ErrSaveFailed => "Could not save {0}:\n{1}", "No se pudo guardar {0}:\n{1}";
+    WarnNotObject => "“{0}” is not an object; default values are used", "«{0}» no es un objeto; se usan valores predeterminados";
+    WarnInvalidField => "{0}.{1}: invalid value, the default is used", "{0}.{1}: valor inválido, se usa el predeterminado";
+    WarnInvalidValue => "{0}: invalid value", "{0}: valor inválido";
+    WarnInvalidKey => "configuration.keys: invalid key {0}", "configuration.keys: tecla inválida {0}";
+    WarnInvalidInput => "configuration.inputs: invalid entry {0}", "configuration.inputs: entrada inválida {0}";
+    WarnUnknownTab => "configuration.inputs: entry assigned to a tab that does not exist (moved to the first tab):",
+        "configuration.inputs: entrada asignada a una pestaña que no existe (se pasa a la primera):";
+    WarnDuplicateInput => "configuration.inputs: repeated entry ignored (an entry can only be in one tab): {0}",
+        "configuration.inputs: entrada repetida ignorada (una entrada solo puede estar en una pestaña): {0}";
+    WarnInputRelocated => "configuration.inputs: {0} did not fit in its cell (column repeated or beyond {1}) and was placed in the first free cell of its row",
+        "configuration.inputs: {0} no cabía en su celda (columna repetida o mayor que {1}) y se colocó en la primera celda libre de su fila";
+    WarnInvalidTab => "invalid tab skipped: {0}", "pestaña inválida omitida: {0}";
+    WarnInvalidPerKey => "memory.per_key: invalid entry {0}", "memory.per_key: entrada inválida {0}";
+    WarnInvalidSession => "memory.history: invalid session skipped", "memory.history: sesión inválida omitida";
+    WarnTotalFixed => "memory.total_presses ({0}) was lower than the sum per entry ({1}); corrected",
+        "memory.total_presses ({0}) era menor que la suma por entrada ({1}); se corrige";
+    WarnNoName => "missing name; the file name is used", "falta el nombre; se usa el del archivo";
+    WarnRecoveredTemp => "the newer temporary copy was recovered (unexpected shutdown)", "se recuperó la copia temporal más reciente (cierre inesperado)";
+    WarnMainUnreadableTemp => "the main file could not be read ({0}); the temporary copy was recovered",
+        "el archivo principal no se pudo leer ({0}); se recuperó la copia temporal";
+    WarnMainUnreadableBackup => "the main file could not be read ({0}); the backup copy was recovered",
+        "el archivo principal no se pudo leer ({0}); se recuperó la copia de seguridad";
+    LegacyPresetName => "Previous configuration", "Configuración anterior";
+
+    // ---- Arranque y errores generales -----------------------------------------------------
+    ErrInternal => "Internal error:\n{0}", "Error interno:\n{0}";
+    ErrNoPresetsDir => "There is no presets folder with write permission:\n{0}", "No hay ninguna carpeta de presets con permiso de escritura:\n{0}";
+    ErrNoAppData => "%APPDATA% is not defined", "%APPDATA% no está definido";
+    ErrAutostartOpen => "Automatic start: “Latest Config” could not be opened ({0}):\n{1}", "Inicio automático: no se pudo abrir «Latest Config» ({0}):\n{1}";
+    ErrStartup => "Could not start:\n{0}", "No se pudo iniciar:\n{0}";
+    ErrImport => "Could not import {0}:\n{1}", "No se pudo importar {0}:\n{1}";
+    ErrNotFound => "{0} was not found", "No se encontró {0}";
+    ErrOpenPreset => "Could not open {0}:\n{1}", "No se pudo abrir {0}:\n{1}";
+    ErrWin32 => "{0} failed (error {1})", "{0} falló (error {1})";
+    ErrCaptureStart => "Keyboard and mouse capture could not be started:\n{0}", "No se pudo iniciar la captura de teclado y ratón:\n{0}";
+    ErrCaptureInactive => "Keyboard capture is not active.", "La captura de teclado no está activa.";
+    ErrAutosaveTimer => "The autosave timer could not be created; regular saving is kept.", "No se pudo crear el temporizador de autoguardado; se mantiene el guardado habitual.";
+    ErrPrecisionTimer => "The 1 ms timer could not be created; decimal KPS is calculated when drawing.", "No se pudo crear el temporizador de 1 ms; el KPS con decimales se calcula al dibujar.";
+    ErrClearBackup => "The backup copy could not be created; nothing was deleted:\n{0}", "No se pudo crear la copia de seguridad; no se ha borrado nada:\n{0}";
+    ErrRegWrite => "could not write {0} (error {1})", "no se pudo escribir {0} (error {1})";
+    ErrRegDelete => "could not delete {0} (error {1})", "no se pudo borrar {0} (error {1})";
+    ErrExePath => "could not get the path of the executable", "no se pudo obtener la ruta del ejecutable";
+    ErrNewInstance => "Could not open another instance:\n{0}", "No se pudo abrir otra instancia:\n{0}";
+    PresetInUse => "“{0}” is already open in another KPS Counter instance.\nLook for its icon in the system tray, or choose another profile.",
+        "«{0}» ya está abierto en otra instancia de KPS Counter.\nBusca su icono en la bandeja del sistema o elige otro perfil.";
+    TrayTip => "KPS Counter — {0}", "KPS Counter — {0}";
+
+    // ---- Botones y diálogos genéricos -----------------------------------------------------
+    Ok => "OK", "Aceptar";
+    Cancel => "Cancel", "Cancelar";
+    Yes => "yes", "sí";
+    BtnYes => "&Yes", "&Sí";
+    BtnNo => "&No", "&No";
+    No => "no", "no";
+    NameEmpty => "Type a name.", "Escribe un nombre.";
+
+    // ---- Intervalo de autoguardado ----------------------------------------------------------
+    IntervalZero => "the interval must be at least 1 ms", "el intervalo debe ser de al menos 1 ms";
+    IntervalMax => "the interval cannot exceed {0} ms", "el intervalo no puede superar {0} ms";
+    IntervalEnterNumber => "Type a number.", "Escribe un número.";
+    IntervalOnlyDigits => "Type only a positive whole number (no signs or decimals).", "Escribe solo un número entero positivo (sin signos ni decimales).";
+    IntervalTooBig => "The number is too large (maximum {0} ms).", "El número es demasiado grande (máximo {0} ms).";
+    IntervalTitle => "Autosave interval", "Intervalo de autoguardado";
+    IntervalLabel => "Save the statistics every:", "Guardar las estadísticas cada:";
+    IntervalRange => "Minimum 1 ms · maximum {0} ({1} ms).", "Mínimo 1 ms · máximo {0} ({1} ms).";
+    UnitMs => "milliseconds (ms)", "milisegundos (ms)";
+    UnitS => "seconds (s)", "segundos (s)";
+    UnitMin => "minutes (min)", "minutos (min)";
+
+    // ---- Ventana principal -----------------------------------------------------------------
+    BindPrompt => "Press a key… (Esc cancels)", "Pulsa una tecla… (Esc cancela)";
+    HeaderMax => "MAX", "MÁX";
+    HeaderSession => "SESSION", "SESIÓN";
+    HeaderRecord => "MAX.", "MÁX.";
+    HeaderTotal => "TOT.", "TOT.";
+    NoEntries => "No entries · right-click › Entries", "Sin entradas · clic derecho › Entradas";
+    StatusBinding => "Assigning key…", "Asignando tecla…";
+    StatusInactive => "Capture inactive", "Captura inactiva";
+    StatusArranging => "Arranging: drag the entries or tabs · Esc: finish", "Organizando: arrastra las entradas o pestañas · Esc: terminar";
+    StatusActive => "Capture active (Raw Input)", "Captura activa (Raw Input)";
+    DeviceKeyboard => "Keyboard", "Teclado";
+    DeviceMouse => "Mouse", "Ratón";
+    HintHide => "{0}: hide", "{0}: ocultar";
+    HintUnavailable => "{0}: unavailable", "{0}: no disponible";
+    MouseRoleLeft => "left", "izquierdo";
+    MouseRoleRight => "right", "derecho";
+    MouseRoleMiddle => "middle / wheel click", "central / rueda pulsada";
+    MouseRoleSide1 => "side 1", "lateral 1";
+    MouseRoleSide2 => "side 2", "lateral 2";
+    MouseNone => "No mouse detected", "No se detecta ningún ratón";
+    MouseOne => "Your mouse reports {0} buttons; Windows reports MB1–MB5", "Tu ratón declara {0} botones; Windows notifica MB1–MB5";
+    MouseMany => "{0} mice ({1} buttons); Windows reports MB1–MB5", "{0} ratones ({1} botones); Windows notifica MB1–MB5";
+    PrecisionPaused => "Calculation paused: the window is hidden", "Cálculo en pausa: la ventana está oculta";
+    PrecisionCalc => "Calculation: {0} updates/s measured (target 1000 Hz)", "Cálculo: {0} actualizaciones/s medidas (objetivo 1000 Hz)";
+    PrecisionDraw => "Drawing: {0} frames/s measured (only when the figure changes)", "Dibujo: {0} fotogramas/s medidos (solo cuando cambia la cifra)";
+    PrecisionMeasuring => "Measuring rates… (open the menu again)", "Midiendo frecuencias… (vuelve a abrir el menú)";
+    PrecisionMonitor => "Monitor: {0} · high-resolution timer: {1}", "Monitor: {0} · temporizador de alta resolución: {1}";
+    RefreshUnknown => "unknown refresh rate", "refresco desconocido";
+    SummaryTab => "Tab “{0}”: {1} presses · record {2} KPS", "Pestaña «{0}»: {1} pulsaciones · récord {2} KPS";
+    SummaryDevices => "By device: keyboard {0} · mouse {1}", "Por dispositivo: teclado {0} · ratón {1}";
+    SummaryHistory => "All-time: {0} presses · record {1} KPS", "Histórico: {0} pulsaciones · récord {1} KPS";
+    SummarySessions => "Sessions: {0} · usage time: {1} h {2} min", "Sesiones: {0} · tiempo de uso: {1} h {2} min";
+    SummaryFirstUse => "First use: {0} · this session: {1} presses", "Primer uso: {0} · esta sesión: {1} pulsaciones";
+
+    // ---- Avisos y confirmaciones ------------------------------------------------------------
+    PerPressWarning => "Autosave after every press\n\nStatistics will be written to disk after every press of a monitored entry, in order and without grouping. This mode can considerably increase disk writes and CPU and RAM usage.\n\nKeyboard capture is not affected: writes happen on a separate thread.\n\nEnable it?",
+        "Autoguardado después de cada pulsación\n\nLas estadísticas se guardarán en disco tras cada pulsación de una entrada supervisada, en orden y sin agrupar. Esta modalidad puede incrementar considerablemente la escritura en disco y el uso de CPU y RAM.\n\nLa captura de teclado no se ve afectada: las escrituras se hacen en un hilo aparte.\n\n¿Activarla?";
+    ClearMemoryConfirm => "Clear all the historical memory of “{0}”?\n\nThe accumulated presses, KPS records, sessions and history of this profile (all its tabs) will be reset to zero. Preferences and other profiles do not change.\n\nBefore clearing, a copy of the current file (“.cleared-<date>”) is saved in the presets folder.",
+        "¿Borrar toda la memoria histórica de «{0}»?\n\nSe pondrán a cero las pulsaciones acumuladas, los récords de KPS, las sesiones y el historial de este perfil (todas sus pestañas). Las preferencias y los demás perfiles no cambian.\n\nAntes de borrarla se guarda una copia del archivo actual («.cleared-<fecha>») en la carpeta de presets.";
+    AlreadyInList => "The key “{0}” is already in the list.", "La tecla «{0}» ya está en la lista.";
+    AlreadyInTab => "“{0}” is already in the tab “{1}”. An entry can only be in one tab; use “Move to tab” to move it.",
+        "«{0}» ya está en la pestaña «{1}». Una entrada solo puede estar en una pestaña; usa «Mover a pestaña» para moverla.";
+    MaxEntries => "At most {0} entries are allowed.", "Se admiten como máximo {0} entradas.";
+    HotkeyInvalid => "The shortcut must include Ctrl, Alt, Shift or Win, unless it is an F1–F24 key (so that game keys are not blocked).",
+        "El atajo debe incluir Ctrl, Alt, Shift o Win, salvo que sea una tecla F1–F24 (para no bloquear teclas del juego).";
+    HotkeyTaken => "The shortcut {0} is already used by another application.", "El atajo {0} ya lo usa otra aplicación.";
+    ClickThroughNotice => "The window will ignore mouse clicks.\nTo turn this off use the menu of the tray icon. Shortcut to hide/show: {0}.",
+        "La ventana ignorará los clics del ratón.\nPara desactivarlo usa el menú del icono de la bandeja del sistema. Atajo para ocultar/mostrar: {0}.";
+    AutostartDisabled => "KPS Counter will no longer start with Windows.\nOnly its automatic start entry was removed.",
+        "KPS Counter ya no se iniciará con Windows.\nSe eliminó solo su entrada de inicio automático.";
+    AutostartEnabled => "KPS Counter will start with Windows, hidden, with “Latest Config” (the last profile used).\n\nTo open it: the tray icon or the hide/show shortcut.\nYou can also enable or disable it in Task Manager → Startup apps.",
+        "KPS Counter se iniciará con Windows en modo oculto con «Latest Config» (el último preset utilizado).\n\nPara abrirlo: icono de la bandeja del sistema o el atajo de ocultar/mostrar.\nTambién puedes activarlo o desactivarlo en Administrador de tareas → Aplicaciones de inicio.";
+    AutostartReenabled => "\n\nIt was disabled in Task Manager; it has been enabled again because you turned it on here.",
+        "\n\nEstaba deshabilitado en el Administrador de tareas; se ha vuelto a habilitar porque lo has activado aquí.";
+    ErrAutostart => "Could not change the automatic start:\n{0}", "No se pudo cambiar el inicio automático:\n{0}";
+
+    // ---- Pestañas ---------------------------------------------------------------------------
+    TabNewTitle => "New tab", "Nueva pestaña";
+    TabRenameTitle => "Rename tab", "Cambiar nombre de la pestaña";
+    TabNameLabel => "Tab name:", "Nombre de la pestaña:";
+    TabLimit => "At most {0} tabs are allowed.", "Se admiten como máximo {0} pestañas.";
+    TabLastCannotDelete => "The only tab cannot be deleted. Create another tab first.", "No se puede eliminar la única pestaña. Crea otra pestaña antes.";
+    TabDeleteEmptyConfirm => "Delete the tab “{0}”? It has no entries.", "¿Eliminar la pestaña «{0}»? No tiene entradas.";
+    TabDeleteWithEntries => "The tab “{0}” contains entries ({1}). What should happen to them?\n\nYes: move them to the tab “{2}” (keeping their counts).\nNo: stop monitoring them (their counts are kept in the profile's memory).\nCancel: do not delete the tab.",
+        "La pestaña «{0}» contiene entradas ({1}). ¿Qué hacer con ellas?\n\nSí: moverlas a la pestaña «{2}» (conservan sus conteos).\nNo: dejar de supervisarlas (sus conteos se conservan en la memoria del perfil).\nCancelar: no eliminar la pestaña.";
+
+    // ---- Menú contextual --------------------------------------------------------------------
+    MenuPreset => "Profile: {0}", "Perfil: {0}";
+    MenuSwitchPreset => "Change profile…", "Cambiar de perfil…";
+    MenuNewInstance => "Open another instance", "Abrir otra instancia";
+    MenuHide => "Hide", "Ocultar";
+    MenuShow => "Show", "Mostrar";
+    MenuCancelBind => "Cancel key assignment", "Cancelar asignación de tecla";
+    MenuAddKey => "Add key…", "Añadir tecla…";
+    MenuAddKeyToTab => "Add key to “{0}”…", "Añadir tecla a «{0}»…";
+    MenuAddMouseButton => "Add mouse button", "Añadir botón del ratón";
+    MenuAddWheel => "Add mouse wheel", "Añadir rueda del ratón";
+    MenuTabHeader => "— {0} —", "— {0} —";
+    MenuChangeKey => "Change key…", "Cambiar tecla…";
+    MenuMoveToTab => "Move to tab", "Mover a pestaña";
+    MenuRemove => "Remove", "Quitar";
+    MenuResetKeys => "Reset entries (Z, X)", "Restablecer entradas (Z, X)";
+    MenuEntries => "Entries", "Entradas";
+    MenuTabs => "Tabs", "Pestañas";
+    MenuTabNew => "New tab…", "Nueva pestaña…";
+    MenuTabItem => "{0} ({1})", "{0} ({1})";
+    MenuTabOpen => "Open", "Abrir";
+    MenuTabRename => "Rename “{0}”…", "Cambiar nombre de «{0}»…";
+    MenuTabRenameShort => "Rename…", "Cambiar nombre…";
+    MenuTabLeft => "Move left", "Mover a la izquierda";
+    MenuTabRight => "Move right", "Mover a la derecha";
+    MenuTabDelete => "Delete “{0}”…", "Eliminar «{0}»…";
+    MenuTabDeleteShort => "Delete…", "Eliminar…";
+    MenuArrange => "Arrange by dragging", "Organizar arrastrando";
+    MenuFinishArranging => "Finish arranging", "Terminar de organizar";
+    MenuNewLine => "Start a new line here", "Empezar una línea nueva aquí";
+    MenuAddHere => "Add an input in this cell…", "Añadir una entrada en esta celda…";
+    MenuRows => "Rows", "Filas";
+    MenuColumns => "Columns", "Columnas";
+    MenuOneLine => "All on one line", "Todo en una línea";
+    MenuOnePerLine => "One per line", "Una por línea";
+    MenuOrganize => "Layout", "Disposición";
+    MenuCompact => "Compact", "Compacto";
+    MenuBorderless => "Borderless", "Sin bordes";
+    MenuTopmost => "Always on top", "Siempre visible";
+    MenuTransparent => "Transparent background", "Fondo transparente";
+    MenuClickThrough => "Ignore mouse clicks", "Ignorar clics del ratón";
+    MenuOpacity => "Opacity", "Opacidad";
+    MenuBgColor => "Background color…", "Color de fondo…";
+    MenuTextColor => "Text color…", "Color del texto…";
+    MenuAccentColor => "Accent color…", "Color de acento…";
+    MenuAppearance => "Appearance", "Apariencia";
+    MenuStatsIndependent => "Independent statistics per tab", "Estadísticas independientes por pestaña";
+    MenuStatsShared => "Shared statistics (all tabs)", "Estadísticas compartidas (todas las pestañas)";
+    MenuShowHistory => "Show record and total", "Mostrar récord y total";
+    MenuShowSession => "Show session statistics", "Mostrar estadísticas de la sesión";
+    MenuResetSession => "Reset session", "Reiniciar sesión";
+    MenuClearMemory => "Clear historical memory…", "Borrar memoria histórica…";
+    MenuStatistics => "Statistics", "Estadísticas";
+    MenuHotkey => "Hide/show shortcut: {0}…", "Atajo ocultar/mostrar: {0}…";
+    MenuHotkeyUnavailable => "Hide/show shortcut: {0} (unavailable)…", "Atajo ocultar/mostrar: {0} (no disponible)…";
+    MenuDecimalsShow => "Show decimals", "Mostrar decimales";
+    MenuDecimalsOne => "1 decimal ({0})", "1 decimal ({0})";
+    MenuDecimalsN => "{0} decimals ({1})", "{0} decimales ({1})";
+    MenuDecimals => "KPS precision", "Precisión del KPS";
+    MenuAutosaveOff => "Only when closing and changing", "Solo al cerrar y al cambiar";
+    MenuAutosaveInterval => "Every {0}…", "Cada {0}…";
+    MenuAutosavePerPress => "After every press", "Después de cada pulsación";
+    MenuAutosavePerPressNote => "(may increase disk writes)", "(puede aumentar la escritura en disco)";
+    MenuAutosave => "Autosave", "Autoguardado";
+    MenuAutostart => "Start with Windows (hidden)", "Iniciar con Windows (oculto)";
+    MenuAutostartDisabled => "disabled in Task Manager", "deshabilitado en el Administrador de tareas";
+    MenuAutostartOther => "registered for {0}", "registrado para {0}";
+    MenuAlwaysHide => "Always hide", "Ocultar siempre";
+    MenuWindowButtons => "Window buttons", "Botones de la ventana";
+    MenuMinimizeHeader => "Minimize button:", "Botón Minimizar:";
+    MenuMinimizeNormal => "Minimize to the taskbar", "Minimizar a la barra de tareas";
+    MenuMinimizeHide => "Hide in the background", "Ocultar en segundo plano";
+    MenuCloseHeader => "Close button (X):", "Botón Cerrar (X):";
+    MenuCloseExit => "Close the application", "Cerrar la aplicación";
+    MenuCloseHide => "Hide in the background", "Ocultar en segundo plano";
+    MenuAskEachTime => "Ask each time", "Preguntar cada vez";
+    AskMinimizeTitle => "What should Minimize do?", "¿Qué debe hacer Minimizar?";
+    AskCloseTitle => "What should Close do?", "¿Qué debe hacer Cerrar?";
+    AskContent => "You can change this later in the menu › Window buttons.", "Puedes cambiarlo después en el menú › Botones de la ventana.";
+    AskMinimizeNormal => "Minimize to the taskbar", "Minimizar a la barra de tareas";
+    AskMinimizeNormalNote => "The window stays on the taskbar; click it there to restore it.", "La ventana queda en la barra de tareas; haz clic en ella para restaurarla.";
+    AskCloseExit => "Close the application", "Cerrar la aplicación";
+    AskCloseExitNote => "Saves the statistics and closes this instance.", "Guarda las estadísticas y cierra esta instancia.";
+    AskHide => "Hide in the background", "Ocultar en segundo plano";
+    AskHideNote => "Keeps counting without a window or taskbar button. Show it again with the tray icon or {0}.", "Sigue contando sin ventana ni botón en la barra de tareas. Vuelve a mostrarla con el icono de la bandeja o {0}.";
+    AskHideNoteTrayOnly => "Keeps counting without a window or taskbar button. Show it again with the tray icon.", "Sigue contando sin ventana ni botón en la barra de tareas. Vuelve a mostrarla con el icono de la bandeja.";
+    AskRemember => "&Remember my choice", "&Recordar mi elección";
+    MenuResetConfig => "Reset preferences", "Restablecer preferencias";
+    MenuExit => "Exit", "Salir";
+
+    // ---- Selector de perfiles ---------------------------------------------------------------
+    SelNever => "never", "nunca";
+    SelErrCreate => "The profile selector could not be created.", "No se pudo crear el selector de presets.";
+    SelTitle => "Select configuration", "Seleccionar configuración";
+    SelHeading => "Choose a configuration to start", "Elige una configuración para empezar";
+    SelGroupNew => "A · New Config — new profile: keys Z and X, statistics at zero", "A · New Config — preset nuevo: teclas Z y X, estadísticas a cero";
+    SelName => "Name:", "Nombre:";
+    SelCreate => "Create and open", "Crear y abrir";
+    SelGroupLatest => "B · Latest Config — last configuration used", "B · Latest Config — última configuración utilizada";
+    SelGroupCustom => "C · Custom Config — all the profiles in the folder", "C · Custom Config — todos los presets de la carpeta";
+    SelSearch => "Search:", "Buscar:";
+    SelOpenFolder => "Open folder", "Abrir carpeta";
+    SelOpenSelected => "Open selected", "Abrir seleccionado";
+    SelNameCue => "Name of the new profile", "Nombre del nuevo preset";
+    SelSearchCue => "Type part of the name (case-insensitive)", "Escribe parte del nombre (sin distinguir mayúsculas)";
+    SelColName => "Name", "Nombre";
+    SelColPresses => "Presses", "Pulsaciones";
+    SelColRecord => "KPS record", "Récord KPS";
+    SelColEntries => "Entries", "Entradas";
+    SelColLastUsed => "Last used", "Último uso";
+    SelRecovered => " (recovered)", " (recuperado)";
+    SelOpenHere => " (open here)", " (abierto aquí)";
+    SelInUse => " (in use — unavailable)", " (en uso — no disponible)";
+    SelLatestButton => "Open “{0}”   ·   last used {1}   ·   {2} presses", "Abrir «{0}»   ·   último uso {1}   ·   {2} pulsaciones";
+    SelLatestInUse => "“{0}” is open in another instance (unavailable)", "«{0}» está abierto en otra instancia (no disponible)";
+    SelNoLatest => "No configuration has been used yet", "Todavía no se ha utilizado ninguna configuración";
+    SelCount => "{0} of {1} profiles", "{0} de {1} presets";
+    SelIgnored => " · {0} ignored (see)", " · {0} ignorados (ver)";
+    SelIgnoredDetail => ".json files in the folder that cannot be opened (they are not modified):\n\n{0}", "Archivos .json de la carpeta que no se pueden abrir (no se modifican):\n\n{0}";
+    SelNeedName => "Type a name for the new profile.", "Escribe un nombre para el nuevo preset.";
+    SelNameTaken => "A profile named “{0}” already exists. Choose another name.", "Ya existe un preset llamado «{0}». Elige otro nombre.";
+    SelErrCreatePreset => "The profile could not be created:\n{0}", "No se pudo crear el preset:\n{0}";
+    SelPickOne => "Select a profile from the list.", "Selecciona un preset de la lista.";
+    SelOpenedWithFixes => "“{0}” was opened with corrections:\n\n• {1}", "«{0}» se abrió con correcciones:\n\n• {1}";
+    SelMoreWarnings => "\n• … and {0} more", "\n• … y {0} más";
+}

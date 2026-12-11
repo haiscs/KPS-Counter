@@ -1,0 +1,57 @@
+[package]
+name = "kps-counter"
+version = "1.0.0"
+authors = ["Hailey_SS"]
+edition = "2021"
+rust-version = "1.77"
+description = "Contador de pulsaciones por segundo (KPS) para Windows basado en Raw Input."
+license = "MIT"
+repository = "https://github.com/haiscs/KPS-Counter"
+publish = false
+
+[lib]
+name = "kps_counter"
+path = "src/lib.rs"
+
+[[bin]]
+name = "KPS-Counter"
+path = "src/main.rs"
+
+[dependencies]
+# Lectura/escritura de presets JSON. Se usa a través de `serde_json::Value` (sin derive) para
+# validar campo a campo: un valor inválido se sustituye por su valor predeterminado en lugar de
+# rechazar el archivo entero y perder la memoria histórica del preset.
+serde_json = "1"
+
+# Enlaces FFI sin coste en tiempo de ejecución a la API de Windows.
+# `windows-sys` (y no `windows`) porque solo expone declaraciones `extern`, compila rápido y no
+# añade abstracciones COM ni asignaciones.
+[target.'cfg(windows)'.dependencies.windows-sys]
+version = "0.59"
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_System_Time",
+    "Win32_UI_Controls",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[profile.release]
+opt-level = 3        # máximo rendimiento (el ejecutable sigue siendo pequeño)
+lto = "fat"          # optimización entre crates: elimina código muerto de windows-sys/std
+codegen-units = 1    # mejor inlining a cambio de compilar más lento
+strip = "symbols"    # binario más pequeño; no se distribuyen símbolos de depuración
+debug = false
+incremental = false
+# panic = "unwind" (por defecto): un pánico en el hilo de captura no derriba la interfaz, que
+# muestra «Captura inactiva». No se usa target-cpu=native para que el .exe funcione en cualquier
+# CPU x86-64.

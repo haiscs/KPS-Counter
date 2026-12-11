@@ -1,0 +1,647 @@
+//! Pestañas: grupos de entradas dentro de una misma instancia.
+//!
+//! Representación: `Config::keys` y `Config::lines` siguen siendo la lista plana de **todas** las
+//! entradas y su distribución en líneas (la única fuente de verdad para la captura, el motor, la
+//! memoria y el JSON). Cada pestaña ([`TabDef`]) posee un tramo consecutivo de `lines` líneas.
+//!
+//! Todas las operaciones siguen el mismo patrón: se obtienen los «bloques» (pestaña → líneas →
+//! entradas), se modifican y se reconstruye la lista plana con [`Config::set_blocks`], que
+//! descarta líneas vacías y recalcula cuántas líneas tiene cada pestaña. Así una entrada nunca
+//! puede duplicarse ni perderse al moverla, y la deduplicación de toda la instancia
+//! ([`Config::normalize_tabs`]) protege también frente a un JSON editado a mano.
+//!
+//! Mover una entrada a otra pestaña no toca sus estadísticas: se guardan por entrada, así que su
+//! recuento la acompaña.
+
+use crate::config::{default_tab_name, Config, TabDef};
+use crate::engine::MAX_KEYS;
+use crate::keys::KeyId;
+use crate::layout;
+use std::ops::Range;
+
+/// Máximo de pestañas por instancia.
+pub const MAX_TABS: usize = 32;
+/// Longitud máxima del nombre de una pestaña (en caracteres).
+pub const MAX_TAB_NAME: usize = 40;
+
+/// Qué hacer con las entradas de una pestaña que se elimina.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RemoveTab {
+    /// Moverlas (con sus estadísticas) a la pestaña de ese índice (índice antes de eliminar).
+    MoveTo(usize),
+    /// Dejar de monitorizarlas. Su recuento sigue en la memoria del preset.
+    DropEntries,
+}
+
+type Blocks = Vec<Vec<Vec<KeyId>>>;
+
+fn clean_name(name: &str) -> String {
+    name.trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_TAB_NAME)
+        .collect()
+}
+
+impl Config {
+    /// Pestaña → líneas → entradas. Tolerante con datos incoherentes: las líneas que sobren
+    /// pasan a la última pestaña.
+    pub fn blocks(&self) -> Blocks {
+        let lines = layout::split(&self.keys, &self.lines);
+        let mut blocks: Blocks = vec![Vec::new(); self.tabs.len().max(1)];
+        let mut it = lines.into_iter();
+        for (t, tab) in self.tabs.iter().enumerate() {
+            for _ in 0..tab.lines {
+                match it.next() {
+                    Some(line) => blocks[t].push(line),
+                    None => break,
+                }
+            }
+        }
+        let last = blocks.len() - 1;
+        blocks[last].extend(it);
+        blocks
+    }
+
+    /// Reconstruye la lista plana desde los bloques (descarta líneas vacías). Cada entrada
+    /// conserva su columna ([`Config::columns`]); ver [`layout::fit`]. Devuelve las entradas
+    /// que hubo que recolocar en la primera celda libre de su línea (columna repetida o fuera
+    /// del ancho máximo), para poder avisar.
+    pub fn set_blocks(&mut self, blocks: Blocks) -> Vec<KeyId> {
+        let mut keys = Vec::new();
+        let mut lines = Vec::new();
+        for (t, block) in blocks.into_iter().enumerate() {
+            let mut count = 0;
+            for line in block.into_iter().filter(|l| !l.is_empty()) {
+                lines.push(line.len());
+                keys.extend(line);
+                count += 1;
+            }
+            if let Some(tab) = self.tabs.get_mut(t) {
+                tab.lines = count;
+            }
+        }
+        let wanted: Vec<Option<usize>> = keys.iter().map(|&k| self.column_of(k)).collect();
+        let (keys, cols, moved) = layout::fit(&keys, &lines, &wanted);
+        self.columns = keys.iter().copied().zip(cols).collect();
+        self.keys = keys;
+        self.lines = lines;
+        moved
+    }
+
+    /// Columna guardada de una entrada (`None` si no tiene: va tras la anterior de su línea).
+    pub fn column_of(&self, key: KeyId) -> Option<usize> {
+        self.columns
+            .iter()
+            .find(|&&(k, _)| k == key)
+            .map(|&(_, c)| c)
+    }
+
+    /// Columnas de las entradas de la pestaña `t`, en el orden de [`Config::view`].
+    pub fn view_cols(&self, t: usize) -> Vec<usize> {
+        let (keys, lines) = self.view(t);
+        let wanted: Vec<Option<usize>> = keys.iter().map(|&k| self.column_of(k)).collect();
+        layout::fit(&keys, &lines, &wanted).1
+    }
+
+    /// Fija la columna de cada entrada de `keys` (sin aplicar todavía: lo hace `set_blocks`).
+    fn store_columns(&mut self, keys: &[KeyId], cols: &[usize]) {
+        for (&key, &col) in keys.iter().zip(cols) {
+            match self.columns.iter_mut().find(|(k, _)| *k == key) {
+                Some(entry) => entry.1 = col,
+                None => self.columns.push((key, col)),
+            }
+        }
+    }
+
+    /// Coherencia de pestañas y entradas: al menos una pestaña, ids únicos y no nulos, nombres
+    /// válidos, ninguna entrada repetida en toda la instancia y como mucho [`MAX_KEYS`].
+    pub fn normalize_tabs(&mut self) {
+        if self.tabs.is_empty() {
+            self.tabs.push(TabDef {
+                id: 1,
+                name: default_tab_name(1),
+                lines: self.lines.len(),
+            });
+        }
+        self.tabs.truncate(MAX_TABS);
+        let mut used: Vec<u32> = Vec::new();
+        for i in 0..self.tabs.len() {
+            if self.tabs[i].id == 0 || used.contains(&self.tabs[i].id) {
+                self.tabs[i].id = used
+                    .iter()
+                    .chain(self.tabs.iter().map(|t| &t.id))
+                    .max()
+                    .map_or(1, |m| m + 1);
+            }
+            used.push(self.tabs[i].id);
+            let name = clean_name(&self.tabs[i].name);
+            self.tabs[i].name = if name.is_empty() {
+                default_tab_name(i + 1)
+            } else {
+                name
+            };
+        }
+        let mut seen: Vec<KeyId> = Vec::with_capacity(self.keys.len());
+        let blocks: Blocks = self
+            .blocks()
+            .into_iter()
+            .map(|block| {
+                block
+                    .into_iter()
+                    .map(|line| {
+                        line.into_iter()
+                            .filter(|key| {
+                                let keep = !seen.contains(key) && seen.len() < MAX_KEYS;
+                                if keep {
+                                    seen.push(*key);
+                                }
+                                keep
+                            })
+                            .collect()
+                    })
+                    .collect()
+            })
+            .collect();
+        self.set_blocks(blocks);
+        self.active_tab = self.active_tab.min(self.tabs.len() - 1);
+    }
+
+    /// Índices (en `keys`) de las entradas de la pestaña `t`.
+    pub fn tab_key_range(&self, t: usize) -> Range<usize> {
+        let mut start_line = 0;
+        for tab in self.tabs.iter().take(t) {
+            start_line += tab.lines;
+        }
+        let lines = self.tabs.get(t).map_or(0, |tab| tab.lines);
+        let start: usize = self.lines.iter().take(start_line).sum();
+        let len: usize = self.lines.iter().skip(start_line).take(lines).sum();
+        let start = start.min(self.keys.len());
+        start..(start + len).min(self.keys.len())
+    }
+
+    /// Entradas y líneas de la pestaña `t` (la distribución que se dibuja y se reorganiza).
+    pub fn view(&self, t: usize) -> (Vec<KeyId>, Vec<usize>) {
+        let block = self.blocks().into_iter().nth(t).unwrap_or_default();
+        let lines = block.iter().map(Vec::len).collect();
+        (block.into_iter().flatten().collect(), lines)
+    }
+
+    /// Sustituye la distribución de la pestaña `t` (p. ej. tras arrastrar una entrada): entradas,
+    /// tamaño de cada línea y columna de cada entrada. `keys` debe contener las mismas entradas
+    /// que tenía la pestaña; si no, no se cambia nada.
+    pub fn set_view(&mut self, t: usize, keys: &[KeyId], lines: &[usize], cols: &[usize]) -> bool {
+        let (old, _) = self.view(t);
+        let mut a = old.clone();
+        let mut b = keys.to_vec();
+        a.sort_unstable();
+        b.sort_unstable();
+        if a != b || cols.len() != keys.len() {
+            return false;
+        }
+        self.store_columns(keys, cols);
+        let mut blocks = self.blocks();
+        blocks[t] = layout::split(keys, lines);
+        self.set_blocks(blocks);
+        true
+    }
+
+    /// Pestaña de cada entrada de `keys` (id estable), en el mismo orden.
+    pub fn key_tab_ids(&self) -> Vec<u32> {
+        let mut out = Vec::with_capacity(self.keys.len());
+        for (t, tab) in self.tabs.iter().enumerate() {
+            out.extend(std::iter::repeat(tab.id).take(self.tab_key_range(t).len()));
+        }
+        out
+    }
+
+    /// Pulsaciones de cada pestaña (id, suma de sus entradas) a partir de totales por entrada.
+    pub fn tab_presses(&self, per_key: &[(KeyId, u64)]) -> Vec<(u32, u64)> {
+        (0..self.tabs.len())
+            .map(|t| {
+                let range = self.tab_key_range(t);
+                let sum = self.keys[range]
+                    .iter()
+                    .map(|k| per_key.iter().find(|(x, _)| x == k).map_or(0, |&(_, n)| n))
+                    .sum();
+                (self.tabs[t].id, sum)
+            })
+            .collect()
+    }
+
+    /// Índice de la pestaña que contiene `key`.
+    pub fn tab_of(&self, key: KeyId) -> Option<usize> {
+        let i = self.keys.iter().position(|&k| k == key)?;
+        (0..self.tabs.len()).find(|&t| self.tab_key_range(t).contains(&i))
+    }
+
+    /// Añade una entrada al final de la pestaña activa. `false` si ya está en **cualquier**
+    /// pestaña de la instancia o se alcanzó el máximo.
+    pub fn add_input(&mut self, key: KeyId) -> bool {
+        let t = self.active_tab;
+        self.add_input_to(t, key)
+    }
+
+    /// Añade una entrada al final de la última línea de la pestaña `t`, en la columna siguiente
+    /// a la última usada de esa línea (ninguna otra entrada cambia de sitio).
+    pub fn add_input_to(&mut self, t: usize, key: KeyId) -> bool {
+        if self.keys.contains(&key) || self.keys.len() >= MAX_KEYS || t >= self.tabs.len() {
+            return false;
+        }
+        self.columns.retain(|&(k, _)| k != key);
+        let mut blocks = self.blocks();
+        match blocks[t].last_mut() {
+            Some(line) => line.push(key),
+            None => blocks[t].push(vec![key]),
+        }
+        self.set_blocks(blocks);
+        true
+    }
+
+    /// Añade una entrada a la pestaña activa en la celda (`line`, `col`) elegida. Si la celda ya
+    /// está ocupada (o la línea no existe) se añade al final, como [`Config::add_input`]. Ninguna
+    /// otra entrada cambia de sitio. `line` = número de líneas de la pestaña: una línea nueva al
+    /// final.
+    pub fn add_input_at(&mut self, key: KeyId, line: usize, col: usize) -> bool {
+        let t = self.active_tab;
+        if self.keys.contains(&key) || self.keys.len() >= MAX_KEYS || t >= self.tabs.len() {
+            return false;
+        }
+        let (_, lines) = self.view(t);
+        let cols = self.view_cols(t);
+        let occupied = layout::split(&cols, &lines)
+            .get(line)
+            .is_some_and(|l| l.contains(&col));
+        if occupied || line > lines.len() || col >= layout::MAX_COLUMNS {
+            return self.add_input(key);
+        }
+        self.columns.retain(|&(k, _)| k != key);
+        self.columns.push((key, col));
+        let mut blocks = self.blocks();
+        match blocks[t].get_mut(line) {
+            Some(l) => l.push(key), // `set_blocks` la ordena por columna
+            None => blocks[t].push(vec![key]),
+        }
+        self.set_blocks(blocks);
+        true
+    }
+
+    /// Elimina la entrada `index` de `keys` (si su línea queda vacía, desaparece).
+    pub fn remove_input(&mut self, index: usize) -> bool {
+        match self.keys.get(index).copied() {
+            Some(key) => self.remove_key(key),
+            None => false,
+        }
+    }
+
+    pub fn remove_key(&mut self, key: KeyId) -> bool {
+        if !self.keys.contains(&key) {
+            return false;
+        }
+        let blocks = self
+            .blocks()
+            .into_iter()
+            .map(|b| {
+                b.into_iter()
+                    .map(|l| l.into_iter().filter(|&k| k != key).collect())
+                    .collect()
+            })
+            .collect();
+        self.set_blocks(blocks);
+        true
+    }
+
+    /// Mueve una entrada a la pestaña `dst` (al final de su última línea). Es un traslado: la
+    /// entrada deja de estar en la pestaña de origen y conserva sus estadísticas.
+    pub fn move_key_to_tab(&mut self, key: KeyId, dst: usize) -> bool {
+        if dst >= self.tabs.len() || self.tab_of(key) == Some(dst) || !self.keys.contains(&key) {
+            return false;
+        }
+        let mut blocks: Blocks = self
+            .blocks()
+            .into_iter()
+            .map(|b| {
+                b.into_iter()
+                    .map(|l| l.into_iter().filter(|&k| k != key).collect())
+                    .collect()
+            })
+            .collect();
+        match blocks[dst].iter_mut().rev().find(|l| !l.is_empty()) {
+            Some(line) => line.push(key),
+            None => blocks[dst].push(vec![key]),
+        }
+        // En la pestaña de destino va tras la última entrada de la línea, no en su columna
+        // anterior (que podría estar ocupada).
+        self.columns.retain(|&(k, _)| k != key);
+        self.set_blocks(blocks);
+        true
+    }
+
+    /// Crea una pestaña vacía al final. Devuelve su índice, o `None` si ya hay [`MAX_TABS`].
+    pub fn add_tab(&mut self, name: &str) -> Option<usize> {
+        if self.tabs.len() >= MAX_TABS {
+            return None;
+        }
+        let id = self.tabs.iter().map(|t| t.id).max().unwrap_or(0) + 1;
+        let name = clean_name(name);
+        let name = if name.is_empty() {
+            default_tab_name(self.tabs.len() + 1)
+        } else {
+            name
+        };
+        self.tabs.push(TabDef { id, name, lines: 0 });
+        Some(self.tabs.len() - 1)
+    }
+
+    pub fn rename_tab(&mut self, t: usize, name: &str) -> bool {
+        let name = clean_name(name);
+        match self.tabs.get_mut(t) {
+            Some(tab) if !name.is_empty() => {
+                tab.name = name;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Elimina la pestaña `t` (nunca la última que queda).
+    pub fn remove_tab(&mut self, t: usize, what: RemoveTab) -> bool {
+        if t >= self.tabs.len() || self.tabs.len() == 1 {
+            return false;
+        }
+        if let RemoveTab::MoveTo(dst) = what {
+            if dst == t || dst >= self.tabs.len() {
+                return false;
+            }
+        }
+        let mut blocks = self.blocks();
+        let removed = blocks.remove(t);
+        if let RemoveTab::MoveTo(dst) = what {
+            let dst = if dst > t { dst - 1 } else { dst };
+            blocks[dst].extend(removed);
+        }
+        let active_id = self.tabs[self.active_tab.min(self.tabs.len() - 1)].id;
+        self.tabs.remove(t);
+        self.set_blocks(blocks);
+        self.active_tab = self
+            .tabs
+            .iter()
+            .position(|tab| tab.id == active_id)
+            .unwrap_or(t.saturating_sub(1).min(self.tabs.len() - 1));
+        true
+    }
+
+    /// Mueve la pestaña `from` a la posición `to` (con sus entradas). La pestaña activa sigue
+    /// siendo la misma.
+    pub fn move_tab(&mut self, from: usize, to: usize) -> bool {
+        let n = self.tabs.len();
+        if from >= n || to >= n || from == to {
+            return false;
+        }
+        let active_id = self.tabs[self.active_tab.min(n - 1)].id;
+        let mut blocks = self.blocks();
+        let block = blocks.remove(from);
+        blocks.insert(to, block);
+        let tab = self.tabs.remove(from);
+        self.tabs.insert(to, tab);
+        self.set_blocks(blocks);
+        self.active_tab = self
+            .tabs
+            .iter()
+            .position(|t| t.id == active_id)
+            .unwrap_or(0);
+        true
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::field_reassign_with_default)]
+mod tests {
+    use super::*;
+
+    fn k(scan: u8) -> KeyId {
+        KeyId::from_parts(scan, false, false)
+    }
+
+    fn sample() -> Config {
+        // Pestaña 1: [Z X] [C V]; pestaña 2: [MB1 MB2]; pestaña 3: [A S D].
+        let mb1 = KeyId::mouse_button(1).unwrap();
+        let mb2 = KeyId::mouse_button(2).unwrap();
+        let mut c = Config::default();
+        c.keys = vec![
+            k(0x2C),
+            k(0x2D),
+            k(0x2E),
+            k(0x2F),
+            mb1,
+            mb2,
+            k(0x1E),
+            k(0x1F),
+            k(0x20),
+        ];
+        c.lines = vec![2, 2, 2, 3];
+        c.tabs = vec![
+            TabDef {
+                id: 1,
+                name: "Teclas".into(),
+                lines: 2,
+            },
+            TabDef {
+                id: 2,
+                name: "Ratón".into(),
+                lines: 1,
+            },
+            TabDef {
+                id: 3,
+                name: "ASD".into(),
+                lines: 1,
+            },
+        ];
+        c.normalize();
+        c
+    }
+
+    #[test]
+    fn views_ranges_and_tab_ids() {
+        let c = sample();
+        assert_eq!(
+            c.view(0),
+            (vec![k(0x2C), k(0x2D), k(0x2E), k(0x2F)], vec![2, 2])
+        );
+        assert_eq!(c.view(1).1, vec![2]);
+        assert_eq!(c.tab_key_range(2), 6..9);
+        assert_eq!(c.key_tab_ids(), vec![1, 1, 1, 1, 2, 2, 3, 3, 3]);
+        assert_eq!(c.tab_of(k(0x1F)), Some(2));
+    }
+
+    #[test]
+    fn an_entry_can_never_appear_twice_in_an_instance() {
+        let mut c = sample();
+        let mb1 = KeyId::mouse_button(1).unwrap();
+        c.active_tab = 0;
+        assert!(!c.add_input(mb1), "MB1 ya está en la pestaña 2");
+        assert!(!c.add_input_to(2, k(0x2C)), "Z ya está en la pestaña 1");
+        // Duplicados introducidos en el JSON: se conserva la primera aparición.
+        let mut d = sample();
+        d.keys[7] = k(0x2C); // S → Z (repetida)
+        d.normalize();
+        assert_eq!(d.keys.iter().filter(|&&x| x == k(0x2C)).count(), 1);
+        assert_eq!(d.view(2).0, vec![k(0x1E), k(0x20)]);
+    }
+
+    #[test]
+    fn moving_an_entry_transfers_it_without_copies() {
+        let mut c = sample();
+        let mb2 = KeyId::mouse_button(2).unwrap();
+        assert!(c.move_key_to_tab(mb2, 0));
+        assert_eq!(c.keys.iter().filter(|&&x| x == mb2).count(), 1);
+        assert_eq!(c.view(0).0.last(), Some(&mb2));
+        assert_eq!(c.view(1).0, vec![KeyId::mouse_button(1).unwrap()]);
+        assert!(!c.move_key_to_tab(mb2, 0), "ya está ahí");
+        // Mover la única entrada de una pestaña la deja vacía, pero la pestaña sigue.
+        let mb1 = KeyId::mouse_button(1).unwrap();
+        assert!(c.move_key_to_tab(mb1, 2));
+        assert_eq!(c.tabs.len(), 3);
+        assert_eq!(c.tabs[1].lines, 0);
+        assert!(c.view(1).0.is_empty());
+        // Y una pestaña vacía puede volver a recibir entradas.
+        assert!(c.move_key_to_tab(mb1, 1));
+        assert_eq!(c.view(1), (vec![mb1], vec![1]));
+        assert_eq!(c.keys.len(), 9);
+    }
+
+    #[test]
+    fn create_rename_reorder_and_remove_tabs() {
+        let mut c = sample();
+        let t = c.add_tab("  Extra\u{7}  ").unwrap();
+        assert_eq!(
+            (c.tabs[t].name.as_str(), c.tabs[t].id, c.tabs[t].lines),
+            ("Extra", 4, 0)
+        );
+        assert!(c.rename_tab(0, "osu!"));
+        assert!(!c.rename_tab(0, "   "), "un nombre vacío no se acepta");
+        c.active_tab = 1; // «Ratón»
+        assert!(c.move_tab(1, 3));
+        assert_eq!(
+            c.tabs.iter().map(|t| t.id).collect::<Vec<_>>(),
+            vec![1, 3, 4, 2]
+        );
+        assert_eq!(c.active_tab, 3, "la pestaña activa sigue siendo la misma");
+        assert_eq!(c.view(3).0.len(), 2, "las entradas viajan con su pestaña");
+        // Eliminar moviendo sus entradas a otra.
+        assert!(c.remove_tab(3, RemoveTab::MoveTo(0)));
+        assert_eq!(c.view(0).0.len(), 6);
+        assert_eq!(c.keys.len(), 9);
+        // Eliminar dejando de monitorizar sus entradas.
+        assert!(c.remove_tab(1, RemoveTab::DropEntries));
+        assert_eq!(c.keys.len(), 6);
+        assert!(!c.remove_tab(0, RemoveTab::MoveTo(0)));
+        assert!(c.remove_tab(1, RemoveTab::DropEntries)); // «Extra», vacía
+        assert!(
+            !c.remove_tab(0, RemoveTab::DropEntries),
+            "la última pestaña no se elimina"
+        );
+        // Límite de pestañas.
+        let mut d = Config::default();
+        while d.add_tab("x").is_some() {}
+        assert_eq!(d.tabs.len(), MAX_TABS);
+    }
+
+    #[test]
+    fn set_view_only_accepts_the_same_entries() {
+        let mut c = sample();
+        let (mut keys, _) = c.view(2);
+        keys.reverse();
+        assert!(c.set_view(2, &keys, &[1, 2], &[0, 0, 1]));
+        assert_eq!(c.view(2), (keys.clone(), vec![1, 2]));
+        assert_eq!(c.tabs[2].lines, 2);
+        assert!(
+            !c.set_view(2, &[k(0x2C)], &[1], &[0]),
+            "no puede robar entradas de otra pestaña"
+        );
+        assert_eq!(c.keys.len(), 9);
+    }
+
+    /// Fila 3 de la captura: Z X C, hueco, Num 1 Num 2 Num 3.
+    fn with_gap() -> Config {
+        let mut c = sample();
+        let (keys, lines) = c.view(0); // [Z X] [C V]
+        assert!(c.set_view(0, &keys, &lines, &[0, 1, 0, 4]));
+        c
+    }
+
+    #[test]
+    fn columns_survive_every_operation_and_nothing_compacts() {
+        let mut c = with_gap();
+        assert_eq!(
+            c.view_cols(0),
+            vec![0, 1, 0, 4],
+            "V en la columna 4, con hueco"
+        );
+        // Añadir: la nueva va tras la última de la línea; ninguna otra se mueve.
+        c.active_tab = 0;
+        assert!(c.add_input(k(0x30)));
+        assert_eq!(c.view_cols(0), vec![0, 1, 0, 4, 5]);
+        // Quitar una entrada no desplaza a las demás.
+        assert!(c.remove_key(k(0x2E))); // C
+        assert_eq!(c.view_cols(0), vec![0, 1, 4, 5]);
+        // Cambiar de pestaña, renombrar y reordenar pestañas: las columnas se conservan.
+        assert!(c.rename_tab(0, "osu!"));
+        assert!(c.move_tab(0, 2) && c.move_tab(2, 0));
+        assert_eq!(c.view_cols(0), vec![0, 1, 4, 5]);
+        // Normalizar (lo que ocurre al cargar) tampoco compacta.
+        c.normalize();
+        assert_eq!(c.view_cols(0), vec![0, 1, 4, 5]);
+    }
+
+    #[test]
+    fn adding_at_a_chosen_cell_moves_nothing_else() {
+        let mut c = with_gap();
+        c.active_tab = 0;
+        let before = c.view_cols(0);
+        // Celda vacía (línea 2, columna 2): la nueva va ahí.
+        assert!(c.add_input_at(k(0x30), 1, 2));
+        let (keys, lines) = c.view(0);
+        assert_eq!(lines, vec![2, 3]);
+        assert_eq!(keys[3], k(0x30));
+        assert_eq!(c.view_cols(0), vec![0, 1, 0, 2, 4]);
+        assert_eq!(&before[..3], &c.view_cols(0)[..3]);
+        // Celda ocupada: se añade al final, sin desplazar a nadie.
+        assert!(c.add_input_at(k(0x31), 0, 0));
+        assert_eq!(c.view_cols(0), vec![0, 1, 0, 2, 4, 5]);
+        // Línea nueva al final, en la columna elegida.
+        assert!(c.add_input_at(k(0x32), 2, 3));
+        assert_eq!(c.view(0).1, vec![2, 4, 1]);
+        assert_eq!(*c.view_cols(0).last().unwrap(), 3);
+        // Repetida en otra pestaña: no se añade.
+        assert!(!c.add_input_at(KeyId::mouse_button(1).unwrap(), 0, 5));
+    }
+
+    #[test]
+    fn an_entry_moved_to_another_tab_goes_after_its_last_entry() {
+        let mut c = with_gap();
+        let v = k(0x2F); // V, en la columna 4
+        assert!(c.move_key_to_tab(v, 2)); // pestaña ASD (columnas 0, 1, 2)
+        assert_eq!(c.view_cols(2), vec![0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn inconsistent_tab_data_is_repaired() {
+        let mut c = sample();
+        c.tabs[1].id = 1; // id repetido
+        c.tabs[2].name = "  ".into();
+        c.tabs[2].lines = 7; // más líneas de las que hay
+        c.active_tab = 9;
+        c.normalize();
+        let ids: Vec<u32> = c.tabs.iter().map(|t| t.id).collect();
+        assert_eq!(ids.len(), 3);
+        assert!(ids[1] != 1 && ids[1] != ids[2]);
+        assert!(!c.tabs[2].name.is_empty());
+        assert_eq!(c.tabs.iter().map(|t| t.lines).sum::<usize>(), c.lines.len());
+        assert_eq!(c.active_tab, 2);
+        let mut e = Config::default();
+        e.tabs.clear();
+        e.normalize();
+        assert_eq!((e.tabs.len(), e.tabs[0].lines), (1, 1));
+    }
+}

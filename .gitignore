@@ -1,0 +1,6 @@
+/target
+# Ejecutables compilados, paquetes y perfiles personales (presets con estadísticas): no se publican.
+/dist/
+# Iconos sustituidos (build.rs no los usa) y notas personales del proyecto.
+/icon/old/
+/contexto+solicitudes-kps.md

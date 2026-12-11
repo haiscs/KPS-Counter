@@ -1,0 +1,4 @@
+# CRT de Visual C++ enlazado estáticamente: el .exe no necesita vcruntime140.dll ni el
+# paquete «Visual C++ Redistributable» en el equipo de destino.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
