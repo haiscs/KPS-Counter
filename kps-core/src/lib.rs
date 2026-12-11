@@ -20,6 +20,7 @@
 //!   recuperación y guardado en segundo plano.
 //! - [`i18n`]: textos de la interfaz en inglés y español.
 //! - [`settings`]: preferencias globales (idioma), comunes a todos los perfiles.
+//! - [`tapping`]: prueba de tapping (cuenta atrás, duración fija, KPS, BPM y consistencia).
 //! - [`color`]: colores 0xRRGGBB en RGB y HEX (campos sincronizados de la ventana de ajustes).
 
 pub mod color;
@@ -34,3 +35,4 @@ pub mod preset;
 pub mod settings;
 pub mod stats;
 pub mod tabs;
+pub mod tapping;

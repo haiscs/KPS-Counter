@@ -11,6 +11,7 @@
 
 pub use kps_core::{
     color, config, engine, filter, i18n, keys, layout, mouse, preset, settings, stats, tabs,
+    tapping,
 };
 
 #[cfg(windows)]
