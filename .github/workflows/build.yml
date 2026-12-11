@@ -18,13 +18,14 @@ jobs:
 
       - name: Formato y lint
         run: |
-          cargo fmt --check
-          cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings
+          cargo fmt --all --check
+          cargo clippy --workspace --target x86_64-pc-windows-msvc --all-targets -- -D warnings
 
-      # Las pruebas con Raw Input real (#[ignore]) necesitan un escritorio interactivo y no se
-      # ejecutan en CI.
+      # Todo el espacio de trabajo (motor y aplicación), con optimizaciones: así también se
+      # ejecutan las pruebas de rendimiento. Las pruebas con Raw Input real (#[ignore]) necesitan
+      # un escritorio interactivo y no se ejecutan en CI.
       - name: Pruebas
-        run: cargo test --release --target x86_64-pc-windows-msvc
+        run: cargo test --workspace --release --target x86_64-pc-windows-msvc
 
       - name: Compilar
         run: cargo build --release --target x86_64-pc-windows-msvc
@@ -43,3 +44,19 @@ jobs:
         with:
           name: KPS-Counter-x64
           path: target/x86_64-pc-windows-msvc/release/KPS-Counter.exe
+
+  # El motor (`kps-core`) no depende de Windows: se compila y se prueba también en Linux, lo que
+  # garantiza que siga siendo independiente del sistema operativo y de la interfaz.
+  core-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy
+
+      - name: Lint
+        run: cargo clippy -p kps-core --all-targets -- -D warnings
+
+      - name: Pruebas
+        run: cargo test -p kps-core --release

@@ -1,10 +1,15 @@
-# KPS Counter — manual
+# KPS Counter — guía de usuario
+
+[English](USER_GUIDE.md) · **Español**
 
 Contador de **pulsaciones por segundo (KPS)** para Windows 10/11 x64, pensado para osu!,
-osu!mania, Geometry Dash y juegos de ritmo. Escrito en Rust, sin dependencias en tiempo de
-ejecución: un único `KPS-Counter.exe` de ~1,3 MB.
+osu!mania, Geometry Dash y juegos de ritmo. Un único `KPS-Counter.exe` portátil de ~1,3 MB, sin
+instalación ni dependencias.
 
-Creado por **Hailey_SS** ([@haiscs](https://github.com/haiscs)). Ver [Autoría](#autoría).
+Esta guía explica cómo usarlo. Para el funcionamiento interno, consulta
+[ARCHITECTURE.md](ARCHITECTURE.md) (diseño), [PERFORMANCE.md](PERFORMANCE.md) (mediciones) y
+[TESTING.md](TESTING.md) (pruebas). Los cambios de cada versión están en
+[CHANGELOG.md](../CHANGELOG.md).
 
 ## Contenido
 
@@ -13,9 +18,7 @@ Creado por **Hailey_SS** ([@haiscs](https://github.com/haiscs)). Ver [Autoría](
   · [Pestañas](#pestañas) · [Varias instancias](#varias-instancias) · [Ventana](#ventana)
   · [Opciones](#opciones) · [Idioma](#idioma) · [Línea de órdenes](#línea-de-órdenes)
 - [Perfiles y memoria](#perfiles-y-memoria)
-- [Arquitectura](#arquitectura) · [Privacidad y seguridad](#privacidad-y-seguridad)
-  · [Limitaciones conocidas](#limitaciones-conocidas)
-- [Compilar](#compilar) · [Pruebas](#pruebas) · [Autoría](#autoría) · [Licencia](#licencia)
+- [Privacidad y seguridad](#privacidad-y-seguridad) · [Limitaciones conocidas](#limitaciones-conocidas)
 
 ## Funciones
 
@@ -88,7 +91,7 @@ Creado por **Hailey_SS** ([@haiscs](https://github.com/haiscs)). Ver [Autoría](
   el contador, p. ej. al organizar las entradas). Con *Ignorar clics del ratón* activo los clics
   atraviesan la ventana y sí cuentan.
 - El ratón solo se registra en Raw Input mientras el perfil monitoriza alguna entrada del ratón
-  (ver [Mediciones](#mediciones)).
+  (ver [PERFORMANCE.md](PERFORMANCE.md)).
 
 ### Organizar entradas (arrastrar y soltar)
 
@@ -155,6 +158,9 @@ barra de estado indica «Organizando: arrastra las entradas o pestañas · Esc: 
   atómico, así que dos aperturas simultáneas no pueden ganar ambas, y Windows lo libera al
   terminar el proceso de cualquier forma (no hay archivos de bloqueo que puedan quedar
   obsoletos). En el selector, los perfiles en uso aparecen como *(en uso — no disponible)*.
+- Si Windows no puede crear el bloqueo por cualquier otro motivo, el perfil **no se abre** y se
+  muestra el código de error: sin la garantía de exclusión, dos instancias podrían sobrescribir
+  las estadísticas una de otra.
 - El atajo global solo puede tenerlo una instancia (la primera que lo registra); en las demás el
   menú lo indica como *no disponible*. Cada instancia tiene su icono en la bandeja.
 
@@ -225,11 +231,17 @@ Todas desactivadas por defecto.
 - **Cada intervalo**: número + unidad (ms, s, min), guardado en milisegundos; de 1 ms a
   59 min 59 s 999 ms (**3 599 999 ms**). Un valor fuera de rango no se acepta (el diálogo explica
   el motivo). Solo escribe si algo cambió.
-- **Después de cada pulsación**: cada pulsación genera su propia solicitud de guardado, en orden,
-  sin agruparse ni descartarse. El hilo de captura solo encola (nunca espera al disco); un único
-  hilo de guardado escribe todas las solicitudes, así que nunca hay dos escrituras simultáneas del
-  mismo archivo ni un estado antiguo escrito sobre uno más reciente. Al activarlo se avisa de que
-  supone muchas escrituras en disco.
+- **Después de cada pulsación**: cada pulsación supervisada pide un guardado, en orden. El hilo
+  de captura solo deja el estado más reciente (nunca espera al disco); un único hilo de guardado
+  escribe, así que nunca hay dos escrituras simultáneas del mismo archivo ni un estado antiguo
+  escrito sobre uno más reciente.
+  - Si el disco sigue el ritmo, **cada pulsación tiene su propia escritura**. En un SSD normal
+    una escritura completa tarda unos 4 ms: hasta unas 100–200 pulsaciones por segundo se
+    escribe cada una (ver [PERFORMANCE.md](PERFORMANCE.md)).
+  - Si no da abasto, las pulsaciones que llegan durante una escritura **se agrupan en la
+    siguiente**. Cada escritura contiene los totales completos, así que no se pierde ninguna
+    pulsación y la memoria no crece por mucho que dure la ráfaga.
+  - Al activarlo se avisa de que puede aumentar mucho la escritura en disco y el uso de CPU.
 
 #### KPS con decimales
 
@@ -259,8 +271,8 @@ KPS(t) = (n − 1) + cabeza + cola
 
 *Menú › Language / Idioma*: **English** (predeterminado) o **Español**. El cambio es inmediato y se
 guarda en `presets\settings.json`, común a todas las instancias. Los nombres de perfiles y pestañas
-no se traducen. Los textos están en `src/i18n_catalog.rs` (una entrada por mensaje con su texto en
-cada idioma; añadir un idioma = una columna más y una variante en `Lang`).
+no se traducen. Los textos están en `kps-core/src/i18n_catalog.rs` (una entrada por mensaje con su
+texto en cada idioma; añadir un idioma = una columna más y una variante en `Lang`).
 
 ### Línea de órdenes
 
@@ -338,15 +350,25 @@ Cambiar la lista de entradas **no** reinicia las estadísticas (se conservan por
 **Cuándo se guarda** (en un hilo aparte, nunca en el de captura ni en el de la interfaz): al abrir
 el perfil, tras cada cambio de preferencias o de estadísticas, cada 30 s si hubo pulsaciones
 nuevas, al cambiar de perfil, al salir y al cerrar sesión o apagar Windows, además de lo que
-indique el autoguardado. Un cierre inesperado pierde como mucho los últimos 30 s.
+indique el autoguardado. Un cierre inesperado pierde como mucho los últimos 30 s (con el
+autoguardado predeterminado).
+
+**Si falla el guardado**:
+- Un error de escritura (p. ej. disco lleno) se muestra en un aviso. El archivo y su copia quedan
+  intactos y el siguiente guardado lo vuelve a intentar con el estado completo.
+- Si el hilo de guardado se detiene de forma inesperada, se reinicia solo, vuelve a guardar el
+  estado actual y se avisa. Si no se puede reiniciar, el perfil se guarda directamente al
+  cerrarlo y cada 30 s, y el autoguardado por pulsación queda en pausa (también se avisa).
 
 **Integridad**:
 - Escritura atómica: `<perfil>.json.tmp` + `sync_all` → copia de la versión anterior del
   archivo en `<perfil>.json.bak` → renombrado del temporal sobre el definitivo.
 - Validación campo a campo al cargar: un valor inválido se sustituye por su valor predeterminado y
   se avisa, sin descartar el resto del archivo ni la memoria.
-- Recuperación: si el archivo está dañado o falta, se usa la copia `.tmp` (si es válida y más
-  reciente) o la `.bak`. El archivo dañado se conserva como `<perfil>.json.damaged-<fecha>`.
+- Recuperación: si el archivo está dañado o falta, se usa la copia `.tmp` (si es válida y al
+  menos tan reciente) o la `.bak`. El archivo dañado se conserva como
+  `<perfil>.json.damaged-<fecha>` y la copia recuperada pasa a ser el archivo principal. Una
+  copia `.bak` dañada nunca sustituye a datos válidos.
 - Un archivo de un esquema más reciente no se abre ni se modifica (se indica como «ignorado» en
   el selector, con el motivo).
 - *Borrar memoria histórica* guarda antes una copia `<perfil>.json.cleared-<fecha>`.
@@ -356,86 +378,6 @@ indique el autoguardado. Un cierre inesperado pierde como mucho los últimos 30 
   (`.schema1-<fecha>` / `.schema2-<fecha>`). Si la carpeta de perfiles está vacía, un antiguo
   `%APPDATA%\KPS-Counter\config.ini` se importa como perfil «Configuración anterior» sin
   modificarlo.
-
-## Arquitectura
-
-```
-src/
-├── main.rs        Punto de entrada: argumentos, identidad en la barra de tareas, DPI
-├── lib.rs
-├── keys.rs        Identificador de entrada (tecla / botón / rueda) y RAWKEYBOARD      (sin Win32)
-├── mouse.rs       RAWMOUSE: botones 1–5 y muescas de rueda                            (sin Win32)
-├── filter.rs      Filtrado: entradas monitorizadas, auto-repetición, teclas atascadas (sin Win32)
-├── engine.rs      Motor KPS: ventana deslizante exacta, máximo, totales, reordenación (sin Win32)
-├── stats.rs       Sesión por entrada y pestaña; traspaso atómico al histórico         (sin Win32)
-├── layout.rs      Cuadrícula (líneas y columnas con huecos): geometría, destino, mover (sin Win32)
-├── tabs.rs        Pestañas: entradas, distribución y columnas de cada una             (sin Win32)
-├── config.rs      Preferencias del perfil y su validación; lector del INI antiguo     (sin Win32)
-├── settings.rs    Opciones globales (idioma, ocultar siempre, botones)                (sin Win32)
-├── preset.rs      Perfiles JSON: esquema, validación, guardado atómico, recuperación,
-│                  catálogo de la carpeta, hilo de guardado                            (sin Win32)
-├── i18n.rs, i18n_catalog.rs  Idiomas y textos (inglés y español)                      (sin Win32)
-├── capture.rs     Hilo de captura Raw Input
-├── startup.rs     Inicio con Windows (HKCU\…\Run y StartupApproved)
-├── ticker.rs      Temporizador periódico de alta resolución en su propio hilo
-├── win.rs         Integración con Windows (nombres de tecla, bloqueo de perfiles, fechas…)
-└── ui/
-    ├── mod.rs     Ventana, bucle de mensajes, comandos, atajo global, perfil activo
-    ├── selector.rs Selector de perfiles (New / Latest / Custom)
-    ├── render.rs  Dibujo GDI con capas y tiras de dígitos pre-renderizadas
-    ├── menu.rs    Menús contextuales
-    ├── prompt.rs  Cuadros de diálogo (texto, preguntas)
-    ├── interval.rs Diálogo del intervalo de autoguardado
-    └── tray.rs    Icono de bandeja e icono de la aplicación (recurso del .exe)
-build.rs           Incrusta res/KPS-Counter.manifest, icon/KPS-Icon.ico y la información de versión
-```
-
-```
- Teclado ─┐
- Ratón* ──┴► Windows (RIT) ──WM_INPUT──► Hilo de captura (prioridad alta, GetMessage bloqueante)
-                                           │ decode_raw / mouse::button_events / WheelAccumulator
-                                           │   → PressFilter → SessionStats.register(t)
-                                           │ (Mutex O(1))        └► held_mask (atómico)
-                                           └─PostMessage (agrupado)─► Hilo de interfaz
-                                                 snapshot(now) + memoria del perfil → GDI
-                                                 cada 30 s / cambios / salida ─► Hilo de guardado
-                                                                       └ <perfil>.json (atómico)
- * solo registrado mientras el perfil monitoriza alguna entrada del ratón
-```
-
-### Decisiones técnicas
-
-| Decisión | Motivo |
-|---|---|
-| **Raw Input + `RIDEV_INPUTSINK`** en una ventana «solo mensajes» | API oficial para leer el teclado en segundo plano. Un hook `WH_KEYBOARD_LL` se ejecuta *dentro* de la cadena de entrada del sistema: si se retrasa, retrasa el teclado de todas las aplicaciones, y los antitrampas suelen vigilarlo. Raw Input solo recibe una copia. |
-| **Scan code** como identidad de tecla (`0x2C`, `0xE01C`…) | Posición física, independiente de la distribución; distingue LShift/RShift, Intro/Intro numérico, flechas/teclado numérico. Las etiquetas sí usan la distribución activa. |
-| **Filtro por transición** suelta→pulsada con máscara de bits | La auto-repetición genera `WM_INPUT` de pulsación repetidos: solo cuenta el primero. Búsqueda O(1) en una tabla; las teclas no configuradas se descartan sin almacenarse. |
-| **Reconciliación** con `GetAsyncKeyState` cada 250 ms *solo mientras hay teclas pulsadas* | Si se pierde la liberación (UAC, ventana elevada, bloqueo, teclado desconectado) la tecla se liberaría sola. Solo se revisan teclas sin eventos durante ≥150 ms, para no liberar nunca una tecla mantenida que sigue auto-repitiéndose. |
-| **Ventana deslizante exacta** `(t−1 s, t]` con cola FIFO e índices incrementales | KPS, KPS por entrada y máximo exactos con coste O(1) amortizado; el máximo se evalúa en cada pulsación, no en cada fotograma. `Instant` = QueryPerformanceCounter (<1 µs). Capacidad reservada: sin asignaciones en la ruta crítica. |
-| **Marca temporal en el hilo de captura** con prioridad `HIGHEST` | El hilo pasa casi todo el tiempo bloqueado; cuando llega un evento debe ejecutarse enseguida aunque el juego sature la CPU. |
-| **Win32 + GDI** en lugar de egui/iced/Electron | Sin contexto OpenGL/Direct3D que compita con el juego; ~3,5 MB de RAM privada; el overlay usa estilos nativos (`WS_EX_LAYERED`, `WS_EX_TRANSPARENT`, `HWND_TOPMOST`). |
-| **Repintado por eventos** + temporizador al instante exacto en que caduca la pulsación más antigua + límite de 1 fotograma / 10 ms | 0 % de CPU en reposo; en ráfagas no se repinta más de lo que puede mostrar el monitor. La precisión del conteo no depende del repintado. |
-| **Capa estática + tiras de dígitos pre-renderizadas** | Rasterizar texto con GDI costaba ~0,5 ms por fotograma; así un fotograma son copias de mapas de bits (~0,2 ms en total). |
-| **Dependencias: `windows-sys` + `serde_json`** | `windows-sys`: solo declaraciones FFI. `serde_json` vía `serde_json::Value` (sin derive) para validar campo a campo y no perder la memoria por un solo valor inválido. |
-| **Memoria base inmutable + sesión** | Cada guardado escribe `memoria cargada + sesión en curso`; guardar varias veces nunca duplica pulsaciones. Retirar la sesión ocurre bajo el mismo mutex que la captura: nada se pierde ni se cuenta dos veces. |
-| **Hilo de guardado** | `sync_all` puede tardar decenas de ms; nunca bloquea la interfaz ni la captura. |
-| **Ratón en el mismo identificador que las teclas** (`KeyId` con espacios `0xF1NN` botones, `0xF2NN` rueda) | Filtro, motor, estadísticas, memoria y JSON tratan igual teclas y ratón. Máximo de entradas: 32 (máscara `u32`). |
-| **Registro del ratón bajo demanda** | Raw Input no permite pedir solo botones: con el ratón registrado, cada movimiento (hasta 1000–8000/s) despierta el hilo de captura. Se registra solo si el perfil tiene entradas del ratón. |
-| **Rueda por muescas** (acumulador de `WHEEL_DELTA` por eje) | Las ruedas de alta resolución envían fracciones de muesca; contar eventos las inflaría. |
-| **Clics sobre ventanas propias ignorados** (`WindowFromPoint` + proceso, solo en pulsaciones) | Organizar las entradas o usar el menú no debe sumar MB1/MB2. Las liberaciones sí se procesan para no dejar un botón «atascado». |
-| **Cuadrícula con columnas por entrada** (`layout::fit`) | La columna va asociada a la entrada, no a su índice: sobrevive a cualquier operación y nada se compacta. Columnas repetidas o fuera de rango van a la primera celda libre, con aviso. |
-| **Arrastre transaccional sobre geometría fija** | El destino se calcula siempre con la distribución original: el mismo punto da siempre el mismo destino, sin saltos. `layout::apply` devuelve una distribución nueva o nada; se adopta solo al soltar y se guarda una vez. Si la configuración cambió durante el arrastre, el resultado se descarta. |
-| **Reordenar sin reiniciar** (`KpsEngine::permute`, `SessionStats::snapshot_for`) | Si el conjunto de entradas no cambia, el motor solo permuta sus contadores; nunca se pinta el número de una entrada bajo el nombre de otra. |
-| **Bloqueo de perfiles con mutex con nombre** | Atómico entre procesos y liberado por Windows al terminar el proceso: sin archivos de bloqueo obsoletos. |
-| **Selector con controles nativos** (EDIT, BUTTON, ListView) | Sin framework; el manifiesto incrustado activa Common Controls 6 para el aspecto moderno. |
-
-### Uso de `unsafe`
-
-Limitado a las llamadas FFI a Win32 (`capture.rs`, `startup.rs`, `ticker.rs`, `win.rs`, `ui/*`).
-Cada bloque lleva un comentario `// SAFETY:` con su justificación. Los módulos de lógica (`keys`,
-`mouse`, `filter`, `engine`, `stats`, `layout`, `tabs`, `config`, `settings`, `preset`) no
-contienen `unsafe`. El estado de las ventanas vive en `thread_local!` + `RefCell`; los bucles
-modales (menús, diálogos) se ejecutan sin préstamos activos.
 
 ## Privacidad y seguridad
 
@@ -483,104 +425,9 @@ modales (menús, diálogos) se ejecutan sin préstamos activos.
   Los totales se conservan siempre.
 - La zona para crear una columna nueva al arrastrar (justo a la derecha de la última) es
   estrecha. No hay opción de número de columnas: el ancho es la última columna usada.
-- Si el proceso se termina a la fuerza, se pierden como mucho las pulsaciones de los últimos 30 s.
-
-## Compilar
-
-Requisitos: Windows 10/11 x64, [Rust estable](https://rustup.rs) (1.77 o posterior) con el
-toolchain `stable-x86_64-pc-windows-msvc`, y **Visual Studio Build Tools 2022** con la carga de
-trabajo *Desarrollo para el escritorio con C++* (aporta el enlazador y el Windows SDK).
-
-```powershell
-winget install Rustlang.Rustup
-```
-
-```powershell
-winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
-```
-
-```powershell
-cargo build --release --target x86_64-pc-windows-msvc
-```
-
-El ejecutable queda en `target\x86_64-pc-windows-msvc\release\KPS-Counter.exe`.
-`.cargo/config.toml` enlaza el CRT de forma estática (`+crt-static`), así que **no necesita** el
-Visual C++ Redistributable ni Rust en el equipo de destino. Solo depende de DLL del sistema.
-
-`build.rs` no usa crates: pasa `/MANIFEST:EMBED` al enlazador y genera un `.res` (icono + versión)
-que link.exe enlaza directamente. Los `.ico` de `icon/` (sin subcarpetas) se incrustan tal cual;
-si no hay ninguno o alguno está dañado, la compilación falla con un mensaje claro.
-
-Perfil `release`: `opt-level = 3`, `lto = "fat"`, `codegen-units = 1`, `strip = "symbols"`. No
-se usa `target-cpu=native` para que el binario funcione en cualquier CPU x86-64. Se mantiene
-`panic = "unwind"`: un fallo en el hilo de captura se muestra como «Captura inactiva» en lugar de
-cerrar la aplicación.
-
-GitHub Actions (`.github/workflows/build.yml`) comprueba el formato y clippy, ejecuta las pruebas,
-compila y publica el `.exe` como artefacto en cada push.
-
-## Pruebas
-
-```powershell
-# Pruebas unitarias y de integración (no necesitan escritorio):
-cargo test --release --target x86_64-pc-windows-msvc
-# Incluye las pruebas con Raw Input real (inyectan F22–F24 con SendInput; requieren sesión interactiva):
-cargo test --release --target x86_64-pc-windows-msvc -- --include-ignored
-```
-
-| Requisito | Pruebas |
-|---|---|
-| Precisión de la ventana de 1 s | `engine::window_is_exactly_one_second`, `next_change_points_to_oldest_expiry`, `matches_brute_force_on_random_sequences` |
-| Conteo individual y simultáneo | `engine::counts_per_key_and_simultaneous_presses`, `filter::simultaneous_keys_are_independent`, `raw_input_end_to_end` |
-| Auto-repetición, pulsar/soltar/pulsar | `filter::autorepeat_counts_once`, `press_release_press_counts_twice`, `pipeline::realistic_stream_with_autorepeat_noise_and_unmonitored_keys` |
-| Recuperación tras perder el foco | `filter::reconcile_recovers_stuck_key_after_focus_loss`, `reconcile_never_releases_a_key_that_is_still_repeating` |
-| Ráfagas y sesiones largas | `engine::intense_burst_is_exact_and_does_not_reallocate` (10⁶ eventos a 2000 KPS), `long_session_is_stable` (12 h simuladas), `raw_input_sustained_1000_kps_loses_nothing` |
-| Ratón | `mouse::*` (botones, varias transiciones, ruedas estándar y de alta resolución), `raw_input_mouse_buttons_and_wheel` (Raw Input real) |
-| Perfiles JSON | `preset::json_roundtrip_preserves_configuration_and_memory`, `invalid_fields_fall_back_without_losing_memory`, `rejects_non_presets_damaged_and_newer_files`, `atomic_write_keeps_backup_and_recovers`, `session_merge_does_not_double_count`, `history_is_bounded` |
-| Formatos antiguos | `preset::schema1_files_are_migrated_without_losses`, `schema2_presets_get_one_default_tab_without_losing_anything`, `legacy_ini_is_imported_without_touching_it` |
-| Cuadrícula y arrastre | `layout::fit_keeps_gaps_and_never_compacts`, `example_num1_num2_num3_move_under_num4_num5_num6`, `moving_into_an_empty_cell_or_swapping_moves_nothing_else`, `random_moves_never_lose_duplicate_or_overlap_entries` (20 000 movimientos), `targets_follow_the_cursor`, `same_point_always_gives_same_target`; `preset::columns_with_gaps_load_as_saved_and_bad_ones_go_to_the_first_free_cell` |
-| Pestañas | `tabs::*`, `stats::tabs_keep_their_own_stats_and_moved_entries_carry_their_counts`, `preset::tab_memory_takes_its_share_of_each_session_once` |
-| Reordenar sin mezclar estadísticas | `engine::permute_keeps_window_totals_and_max`, `stats::snapshot_for_a_newer_order_never_mixes_entries` |
-| Autoguardado | `preset::per_press_*` (2000 solicitudes → 2000 escrituras, orden, sin escribir otro perfil), `config::interval_conversion_and_limits` |
-| KPS con decimales y temporizador | `engine::fractional_kps_*`, `ticker::one_millisecond_ticker_reaches_about_1000_hz` |
-| Inicio con Windows | `startup::*`; `real_registry_roundtrip` (`--ignored`, registro real) |
-| Varias instancias | `instances::*` (proceso hijo real, 8 hilos simultáneos → un único ganador, proceso terminado → bloqueo liberado, rutas distintas → misma identidad) |
-| Idiomas | `i18n::every_message_is_translated_with_the_same_placeholders` |
-
-`examples/stress_input.rs` genera carga para medir el consumo:
-`cargo run --release --example stress_input -- <eventos/s> <segundos> [mouse]`.
-
-### Mediciones
-
-Medidas durante el desarrollo con el `.exe` release en un portátil i3-1215U con Windows 11 y el
-foco en otra ventana. CPU medida con `QueryProcessCycleTime` y expresada como % de **un** núcleo:
-
-| Escenario | Perfil solo teclado | Perfil teclado + ratón | RAM privada |
-|---|---|---|---|
-| Reposo | 0 % | 0 % | 3,5 MB |
-| 20 KPS | 1,1 % | 1,2 % | 3,5 MB |
-| 60 KPS | 3,6 % | 3,6 % | 3,5 MB |
-| 1000 KPS (estrés) | 18,4 % | 18,5 % | 3,5 MB |
-| Ratón en movimiento, 1000 movimientos/s | 0,3 % | **3,7 %** | 3,5 MB |
-
-En todas las cargas se contaron todas las pulsaciones aceptadas por el sistema (10 001 de
-10 001). Con *Precisión del KPS* activa, el cálculo a 1000 Hz añade ≈ 1 % visible y ≈ 0,04 %
-oculto. En sesiones largas, memoria, handles y objetos GDI/USER se mantienen constantes.
-
-## Autoría
-
-- **Autora y creadora:** Hailey_SS — GitHub [@haiscs](https://github.com/haiscs).
-  Diseño, especificación, dirección y pruebas del proyecto KPS Counter.
-- **Colaborador:** Claude (asistente de IA de Anthropic), que participó en la implementación, las
-  pruebas automáticas y la documentación bajo la dirección de Hailey_SS.
-
-Los componentes de terceros conservan su autoría y licencias propias:
-
-- [Rust](https://www.rust-lang.org) y su biblioteca estándar (The Rust Project, MIT/Apache-2.0).
-- [`windows-sys`](https://crates.io/crates/windows-sys) (Microsoft, MIT/Apache-2.0): enlaces a la
-  API de Windows.
-- [`serde_json`](https://crates.io/crates/serde_json) (sus autores, MIT/Apache-2.0): JSON.
-- La API Win32 (Raw Input, GDI, Common Controls) pertenece a Windows (Microsoft).
+- Si el proceso se termina a la fuerza, se pierden como mucho las pulsaciones de los últimos 30 s
+  (con el autoguardado predeterminado; con *Después de cada pulsación*, como mucho las que
+  esperaban a la escritura en curso).
 
 ## Licencia
 

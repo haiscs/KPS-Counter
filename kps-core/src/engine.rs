@@ -11,6 +11,12 @@
 //! puede aumentar en el instante de una pulsación nueva, así que basta con evaluarlo justo después
 //! de registrar cada una. No depende de la frecuencia de refresco de la interfaz.
 //!
+//! Pestañas (grupos de teclas): cada grupo lleva sus propios contadores y, además, la primera y
+//! la última de sus pulsaciones dentro de la ventana. Cada pulsación guarda la distancia hasta la
+//! siguiente pulsación de su mismo grupo, de modo que al desalojar la más antigua de un grupo la
+//! siguiente se encuentra en O(1). Así, el KPS, el máximo y las marcas de tiempo de cada pestaña
+//! (las que necesita la estimación con decimales) se consultan sin recorrer la ventana.
+//!
 //! `Instant` usa `QueryPerformanceCounter` en Windows (resolución < 1 µs).
 
 use std::collections::VecDeque;
@@ -32,6 +38,9 @@ const INITIAL_CAPACITY: usize = 4096;
 struct Press {
     at: Instant,
     slot: u8,
+    /// Posiciones hasta la siguiente pulsación del mismo grupo dentro de la cola (0 = ninguna
+    /// todavía). Es relativa, así que no cambia al desalojar pulsaciones del principio.
+    next_in_group: u32,
 }
 
 /// Estado de las estadísticas en un instante dado. Es `Copy` y vive en la pila.
@@ -174,6 +183,13 @@ pub struct KpsEngine {
     group_window: [u32; MAX_KEYS],
     group_max: [u32; MAX_KEYS],
     group_last_evicted: [Option<Instant>; MAX_KEYS],
+    /// Número de secuencia (absoluto) de la primera y la última pulsación de cada grupo que
+    /// siguen en la ventana. Solo son válidos si `group_window[g] > 0`.
+    group_oldest: [u64; MAX_KEYS],
+    group_newest: [u64; MAX_KEYS],
+    /// Número de secuencia de `presses[0]`: la pulsación con secuencia `s` está en la posición
+    /// `s - front_seq` (acceso O(1) a la cola).
+    front_seq: u64,
 }
 
 impl KpsEngine {
@@ -195,6 +211,9 @@ impl KpsEngine {
             group_window: [0; MAX_KEYS],
             group_max: [0; MAX_KEYS],
             group_last_evicted: [None; MAX_KEYS],
+            group_oldest: [0; MAX_KEYS],
+            group_newest: [0; MAX_KEYS],
+            front_seq: 0,
         }
     }
 
@@ -213,6 +232,7 @@ impl KpsEngine {
         self.group_window = [0; MAX_KEYS];
         self.group_max = [0; MAX_KEYS];
         self.group_last_evicted = [None; MAX_KEYS];
+        self.front_seq = 0;
     }
 
     /// Asigna cada tecla a un grupo (`groups[slot]`, índices < [`MAX_KEYS`]; las teclas sin
@@ -225,11 +245,35 @@ impl KpsEngine {
             self.group_of[slot] = g.min(MAX_KEYS as u8 - 1);
         }
         self.group_window = [0; MAX_KEYS];
-        for p in &self.presses {
-            self.group_window[self.group_of[p.slot as usize] as usize] += 1;
+        // Se rehacen los enlaces entre pulsaciones del mismo grupo (O(n), solo al cambiar las
+        // pestañas; la ruta crítica nunca recorre la cola).
+        for i in 0..self.presses.len() {
+            let g = self.group_of[self.presses[i].slot as usize] as usize;
+            let seq = self.front_seq + i as u64;
+            self.presses[i].next_in_group = 0;
+            self.link(g, seq);
         }
         self.group_max = self.group_window;
         self.group_last_evicted = [None; MAX_KEYS];
+    }
+
+    /// Añade la pulsación con secuencia `seq` (ya en la cola) al final del grupo `g`.
+    fn link(&mut self, g: usize, seq: u64) {
+        if self.group_window[g] == 0 {
+            self.group_oldest[g] = seq;
+        } else {
+            let prev = self.group_newest[g];
+            let gap = seq - prev;
+            debug_assert!(gap <= u64::from(u32::MAX));
+            self.presses[(prev - self.front_seq) as usize].next_in_group = gap as u32;
+        }
+        self.group_newest[g] = seq;
+        self.group_window[g] += 1;
+    }
+
+    /// Marca de tiempo de la pulsación con secuencia `seq` (debe seguir en la ventana).
+    fn at_seq(&self, seq: u64) -> Instant {
+        self.presses[(seq - self.front_seq) as usize].at
     }
 
     /// Máximo de cada grupo desde el último [`KpsEngine::set_groups`].
@@ -237,17 +281,16 @@ impl KpsEngine {
         self.group_max
     }
 
-    /// Estadísticas del grupo `g` en `now` (recorre la ventana para localizar sus marcas de
-    /// tiempo: unas decenas de pulsaciones en uso normal).
+    /// Estadísticas del grupo `g` en `now`, en O(1) (sin recorrer la ventana).
     pub fn group_snapshot(&mut self, g: u8, now: Instant) -> GroupSnapshot {
         self.evict(now);
         let g = g as usize % MAX_KEYS;
-        let in_group = |p: &&Press| self.group_of[p.slot as usize] as usize == g;
+        let any = self.group_window[g] > 0;
         GroupSnapshot {
             kps: self.group_window[g],
             max_kps: self.group_max[g],
-            oldest: self.presses.iter().find(in_group).map(|p| p.at),
-            newest: self.presses.iter().rev().find(in_group).map(|p| p.at),
+            oldest: any.then(|| self.at_seq(self.group_oldest[g])),
+            newest: any.then(|| self.at_seq(self.group_newest[g])),
             before_oldest: self.group_last_evicted[g],
         }
     }
@@ -299,7 +342,9 @@ impl KpsEngine {
         self.presses.push_back(Press {
             at,
             slot: slot as u8,
+            next_in_group: 0,
         });
+        let seq = self.front_seq + self.presses.len() as u64 - 1;
         self.per_key_window[slot] += 1;
         self.per_key_total[slot] += 1;
         self.total += 1;
@@ -309,7 +354,7 @@ impl KpsEngine {
             self.max_kps = in_window;
         }
         let g = self.group_of[slot] as usize;
-        self.group_window[g] += 1;
+        self.link(g, seq);
         if self.group_window[g] > self.group_max[g] {
             self.group_max[g] = self.group_window[g];
         }
@@ -353,9 +398,15 @@ impl KpsEngine {
             self.per_key_window[front.slot as usize] -= 1;
             let g = self.group_of[front.slot as usize] as usize;
             self.group_window[g] -= 1;
+            if self.group_window[g] > 0 {
+                // La siguiente del mismo grupo pasa a ser la más antigua (enlace directo).
+                debug_assert!(front.next_in_group > 0);
+                self.group_oldest[g] = self.front_seq + u64::from(front.next_in_group);
+            }
             self.group_last_evicted[g] = Some(front.at);
             self.last_evicted = Some(front.at);
             self.presses.pop_front();
+            self.front_seq += 1;
         }
     }
 
@@ -590,6 +641,81 @@ mod tests {
         // La ventana se vacía con el tiempo.
         let later = t + Duration::from_secs(2);
         assert_eq!(e.group_snapshot(1, later).kps, 0);
+    }
+
+    /// Las marcas de tiempo de cada grupo (primera y última pulsación en la ventana) se mantienen
+    /// de forma incremental: coinciden siempre con un cálculo por fuerza bruta, también tras
+    /// cambiar las pestañas, reordenar las teclas, reiniciar o vaciarse la ventana.
+    #[test]
+    fn group_timestamps_are_incremental_and_match_brute_force() {
+        const KEYS: usize = 6;
+        let t0 = Instant::now();
+        let mut rng = Lcg(2024);
+        let mut e = KpsEngine::new(KEYS);
+        // Pulsaciones como (instante, tecla física); `slot_of[k]` = posición actual de la tecla k
+        // y `group_of_key[k]` = su grupo actual.
+        let mut events: Vec<(Instant, usize)> = Vec::new();
+        let mut slot_of: Vec<usize> = (0..KEYS).collect();
+        let mut group_of_key = [0u8, 0, 1, 1, 2, 2];
+        let apply_groups = |e: &mut KpsEngine, slot_of: &[usize], group_of_key: &[u8; KEYS]| {
+            let mut by_slot = [0u8; KEYS];
+            for k in 0..KEYS {
+                by_slot[slot_of[k]] = group_of_key[k];
+            }
+            e.set_groups(&by_slot);
+        };
+        apply_groups(&mut e, &slot_of, &group_of_key);
+        let mut t = t0;
+        for step in 0..6000 {
+            // Huecos de 0 a 30 ms y, de vez en cuando, una pausa larga que vacía la ventana.
+            t += if rng.next() % 500 == 0 {
+                Duration::from_millis(1500)
+            } else {
+                Duration::from_micros(rng.next() % 30_000)
+            };
+            let key = (rng.next() % KEYS as u64) as usize;
+            e.register(slot_of[key], t);
+            events.push((t, key));
+            match step % 997 {
+                300 => {
+                    // Otra distribución de pestañas.
+                    group_of_key = [(rng.next() % 3) as u8; KEYS];
+                    group_of_key[key] = ((rng.next() + 1) % 3) as u8;
+                    apply_groups(&mut e, &slot_of, &group_of_key);
+                }
+                600 => {
+                    // Reordenar (arrastrar entradas): rotación de las posiciones.
+                    let new_slot: Vec<usize> = (0..KEYS).map(|s| (s + 1) % KEYS).collect();
+                    assert!(e.permute(&new_slot));
+                    for s in &mut slot_of {
+                        *s = new_slot[*s];
+                    }
+                }
+                900 => {
+                    e.reset();
+                    events.clear();
+                }
+                _ => {}
+            }
+            if step % 7 != 0 {
+                continue;
+            }
+            let now = t + Duration::from_micros(rng.next() % 2000);
+            for g in 0..3u8 {
+                let in_g: Vec<Instant> = events
+                    .iter()
+                    .filter(|&&(p, k)| group_of_key[k] == g && now.duration_since(p) < WINDOW)
+                    .map(|&(p, _)| p)
+                    .collect();
+                let s = e.group_snapshot(g, now);
+                assert_eq!(s.kps, in_g.len() as u32, "paso {step}, grupo {g}");
+                assert_eq!(
+                    (s.oldest, s.newest),
+                    (in_g.first().copied(), in_g.last().copied()),
+                    "paso {step}, grupo {g}"
+                );
+            }
+        }
     }
 
     #[test]

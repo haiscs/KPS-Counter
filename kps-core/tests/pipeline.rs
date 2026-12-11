@@ -1,9 +1,9 @@
 //! Prueba de la cadena completa decodificación → filtro → motor con un flujo sintético de
 //! eventos Raw Input (independiente de Windows).
 
-use kps_counter::engine::KpsEngine;
-use kps_counter::filter::{Outcome, PressFilter};
-use kps_counter::keys::{decode_raw, KeyId, RI_KEY_BREAK, RI_KEY_E0};
+use kps_core::engine::KpsEngine;
+use kps_core::filter::{Outcome, PressFilter};
+use kps_core::keys::{decode_raw, KeyId, RI_KEY_BREAK, RI_KEY_E0};
 use std::time::{Duration, Instant};
 
 const Z: (u16, u16) = (0x2C, 0x5A);

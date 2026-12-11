@@ -28,8 +28,12 @@ fn main() {
     use std::path::{Path, PathBuf};
     use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_ICONINFORMATION};
 
-    // Sin consola, un pánico pasaría desapercibido: se muestra en un cuadro de diálogo.
+    // Sin consola, un pánico pasaría desapercibido: se muestra en un cuadro de diálogo. El hilo de
+    // guardado captura los suyos y los notifica él mismo en la ventana (sin bloquearse aquí).
     std::panic::set_hook(Box::new(|info| {
+        if std::thread::current().name() == Some(preset::SAVER_THREAD) {
+            return;
+        }
         win::message_box(
             std::ptr::null_mut(),
             &kps_counter::i18n::trf(kps_counter::i18n::T::ErrInternal, &[&info]),
@@ -89,9 +93,15 @@ fn main() {
                 return;
             }
         };
-        // Ya abierto en otra instancia: no se hace nada (sin avisos al iniciar Windows).
-        let Some(instance) = win::SingleInstance::acquire(&ui::instance_id(&latest)) else {
-            return;
+        let instance = match win::SingleInstance::acquire(&ui::instance_id(&latest)) {
+            Ok(instance) => instance,
+            // Ya abierto en otra instancia: no se hace nada (sin avisos al iniciar Windows).
+            Err(win::LockError::InUse) => return,
+            // No se puede garantizar que ninguna otra instancia lo use: no se abre y se avisa.
+            Err(win::LockError::Unavailable(code)) => {
+                error(&trf(T::ErrProfileLock, &[&loaded.preset.name, &code]));
+                return;
+            }
         };
         let selection = ui::Selection {
             path: latest,
@@ -154,13 +164,17 @@ fn main() {
             return; // selector cerrado sin elegir
         };
         // Un preset solo puede estar abierto en una instancia (las dos escribirían su memoria).
-        let Some(instance) = win::SingleInstance::acquire(&ui::instance_id(&selection.path)) else {
-            win::message_box(
-                std::ptr::null_mut(),
-                &trf(T::PresetInUse, &[&selection.loaded.preset.name]),
-                MB_ICONINFORMATION,
-            );
-            continue;
+        let instance = match win::SingleInstance::acquire(&ui::instance_id(&selection.path)) {
+            Ok(instance) => instance,
+            Err(e) => {
+                let name = &selection.loaded.preset.name;
+                let icon = match e {
+                    win::LockError::InUse => MB_ICONINFORMATION,
+                    win::LockError::Unavailable(_) => MB_ICONERROR,
+                };
+                win::message_box(std::ptr::null_mut(), &ui::lock_notice(e, name), icon);
+                continue;
+            }
         };
         if let Err(e) = ui::run(presets_dir, selection, instance, false) {
             error(&trf(T::ErrStartup, &[&e]));

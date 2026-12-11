@@ -233,17 +233,30 @@ pub fn set_app_user_model_id() {
 ///   y el perfil queda libre al instante. No hay archivos de bloqueo que limpiar.
 /// - El bloqueo se mantiene durante toda la vida de la instancia, así que dos instancias nunca
 ///   escriben en los mismos archivos de un perfil.
+/// - Si no se puede garantizar la exclusión (Windows no crea el bloqueo por un motivo distinto
+///   de que otra instancia lo tenga), el perfil no se abre: dos instancias escribiendo en los
+///   mismos archivos podrían perder estadísticas, y la integridad de los datos va primero.
 pub struct SingleInstance(HANDLE);
 
 const ERROR_ACCESS_DENIED_: u32 = 5;
+
+/// Motivo por el que no se obtuvo el bloqueo de un perfil.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LockError {
+    /// Otra instancia tiene el perfil abierto.
+    InUse,
+    /// Windows no pudo crear el bloqueo (código de error): no se puede garantizar que ninguna
+    /// otra instancia lo use.
+    Unavailable(u32),
+}
 
 impl SingleInstance {
     fn name(id: &str) -> Vec<u16> {
         wide(&format!("Local\\KPSCounter-{id}"))
     }
 
-    /// Toma el bloqueo. `None` si otra instancia ya lo tiene.
-    pub fn acquire(id: &str) -> Option<SingleInstance> {
+    /// Toma el bloqueo. Falla si otra instancia ya lo tiene o si no se puede garantizar.
+    pub fn acquire(id: &str) -> Result<SingleInstance, LockError> {
         let name = Self::name(id);
         // SAFETY: nombre válido terminado en NUL; sin atributos de seguridad.
         let handle = unsafe { CreateMutexW(null(), 0, name.as_ptr()) };
@@ -252,15 +265,19 @@ impl SingleInstance {
         if handle.is_null() {
             // «Acceso denegado»: el mutex existe pero lo creó otra instancia con otros permisos
             // (p. ej. ejecutada como administrador): el perfil está en uso. Cualquier otro error
-            // (no debería ocurrir) no impide abrirlo.
-            return (error != ERROR_ACCESS_DENIED_).then_some(SingleInstance(handle));
+            // (p. ej. un objeto de otro tipo con el mismo nombre) impide garantizar la exclusión.
+            return Err(if error == ERROR_ACCESS_DENIED_ {
+                LockError::InUse
+            } else {
+                LockError::Unavailable(error)
+            });
         }
         if error == ERROR_ALREADY_EXISTS {
             // SAFETY: handle válido devuelto por CreateMutexW.
             unsafe { CloseHandle(handle) };
-            return None;
+            return Err(LockError::InUse);
         }
-        Some(SingleInstance(handle))
+        Ok(SingleInstance(handle))
     }
 
     /// ¿Está el bloqueo tomado por alguna instancia? Solo consulta (no lo toma). Para mostrar

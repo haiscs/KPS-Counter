@@ -19,6 +19,12 @@ catalog! {
     ErrSetAsideDamaged => "the damaged file could not be set aside; it will not be opened so it is not overwritten",
         "no se pudo apartar el archivo dañado; no se abrirá para no sobrescribirlo";
     ErrSaveFailed => "Could not save {0}:\n{1}", "No se pudo guardar {0}:\n{1}";
+    ErrSaverInternal => "Internal error while saving the profile. The next save will try again; the file on disk was not modified.",
+        "Error interno al guardar el perfil. El próximo guardado lo volverá a intentar; el archivo del disco no se modificó.";
+    ErrSaverRestarted => "Background saving stopped unexpectedly and has been restarted. The current state of the profile has been saved again.",
+        "El guardado en segundo plano se detuvo de forma inesperada y se ha reiniciado. El estado actual del perfil se ha vuelto a guardar.";
+    ErrSaverUnavailable => "Background saving is not available. The profile is saved directly when it closes and every 30 seconds (there may be a brief pause while saving); autosave after every press is paused.",
+        "El guardado en segundo plano no está disponible. El perfil se guarda directamente al cerrarlo y cada 30 segundos (puede notarse una pausa breve al guardar); el autoguardado después de cada pulsación queda en pausa.";
     WarnNotObject => "“{0}” is not an object; default values are used", "«{0}» no es un objeto; se usan valores predeterminados";
     WarnInvalidField => "{0}.{1}: invalid value, the default is used", "{0}.{1}: valor inválido, se usa el predeterminado";
     WarnInvalidValue => "{0}: invalid value", "{0}: valor inválido";
@@ -62,6 +68,8 @@ catalog! {
     ErrRegDelete => "could not delete {0} (error {1})", "no se pudo borrar {0} (error {1})";
     ErrExePath => "could not get the path of the executable", "no se pudo obtener la ruta del ejecutable";
     ErrNewInstance => "Could not open another instance:\n{0}", "No se pudo abrir otra instancia:\n{0}";
+    ErrProfileLock => "“{0}” cannot be opened: KPS Counter could not make sure that no other instance is using this profile (Windows error {1}). To protect its statistics, it will not be opened.\nTry again; if the problem persists, restart Windows.",
+        "No se puede abrir «{0}»: KPS Counter no pudo garantizar que ninguna otra instancia esté usando este perfil (error de Windows {1}). Para proteger sus estadísticas, no se abrirá.\nVuelve a intentarlo; si el problema continúa, reinicia Windows.";
     PresetInUse => "“{0}” is already open in another KPS Counter instance.\nLook for its icon in the system tray, or choose another profile.",
         "«{0}» ya está abierto en otra instancia de KPS Counter.\nBusca su icono en la bandeja del sistema o elige otro perfil.";
     TrayTip => "KPS Counter — {0}", "KPS Counter — {0}";
@@ -124,8 +132,8 @@ catalog! {
     SummaryFirstUse => "First use: {0} · this session: {1} presses", "Primer uso: {0} · esta sesión: {1} pulsaciones";
 
     // ---- Avisos y confirmaciones ------------------------------------------------------------
-    PerPressWarning => "Autosave after every press\n\nStatistics will be written to disk after every press of a monitored entry, in order and without grouping. This mode can considerably increase disk writes and CPU and RAM usage.\n\nKeyboard capture is not affected: writes happen on a separate thread.\n\nEnable it?",
-        "Autoguardado después de cada pulsación\n\nLas estadísticas se guardarán en disco tras cada pulsación de una entrada supervisada, en orden y sin agrupar. Esta modalidad puede incrementar considerablemente la escritura en disco y el uso de CPU y RAM.\n\nLa captura de teclado no se ve afectada: las escrituras se hacen en un hilo aparte.\n\n¿Activarla?";
+    PerPressWarning => "Autosave after every press\n\nStatistics will be written to disk after every press of a monitored entry, in order. If the disk cannot keep up, the presses that arrive during a write are grouped into the next one (each write contains the complete totals, so nothing is lost and memory use does not grow). This mode can considerably increase disk writes and CPU usage.\n\nKeyboard capture is not affected: writes happen on a separate thread.\n\nEnable it?",
+        "Autoguardado después de cada pulsación\n\nLas estadísticas se guardarán en disco tras cada pulsación de una entrada supervisada, en orden. Si el disco no da abasto, las pulsaciones que llegan durante una escritura se agrupan en la siguiente (cada escritura contiene los totales completos, así que no se pierde nada y la memoria no crece). Esta modalidad puede incrementar considerablemente la escritura en disco y el uso de CPU.\n\nLa captura de teclado no se ve afectada: las escrituras se hacen en un hilo aparte.\n\n¿Activarla?";
     ClearMemoryConfirm => "Clear all the historical memory of “{0}”?\n\nThe accumulated presses, KPS records, sessions and history of this profile (all its tabs) will be reset to zero. Preferences and other profiles do not change.\n\nBefore clearing, a copy of the current file (“.cleared-<date>”) is saved in the presets folder.",
         "¿Borrar toda la memoria histórica de «{0}»?\n\nSe pondrán a cero las pulsaciones acumuladas, los récords de KPS, las sesiones y el historial de este perfil (todas sus pestañas). Las preferencias y los demás perfiles no cambian.\n\nAntes de borrarla se guarda una copia del archivo actual («.cleared-<fecha>») en la carpeta de presets.";
     AlreadyInList => "The key “{0}” is already in the list.", "La tecla «{0}» ya está en la lista.";

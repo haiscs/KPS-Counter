@@ -149,8 +149,16 @@ No.
 - **Mouse buttons 6 and up:** Windows only reports buttons 1–5. Extra buttons work if your mouse
   software maps them to a key.
 
-The [full manual](docs/MANUAL.md) (in Spanish) covers everything in detail: every menu option, the
-profile format, the architecture, tests and measurements.
+---
+
+## 📚 Documentation
+
+- **[User guide](docs/USER_GUIDE.md)** ([en español](docs/USER_GUIDE.es.md)): every menu option,
+  tabs, instances, autosave, the profile format and the known limitations.
+- **[Architecture](docs/ARCHITECTURE.md)**: how it's built and why.
+- **[Performance](docs/PERFORMANCE.md)**: CPU, memory and disk measurements.
+- **[Testing](docs/TESTING.md)**: what the automated tests cover and how to run them.
+- **[Changelog](CHANGELOG.md)**: what changed in each version.
 
 ---
 
@@ -175,10 +183,10 @@ cargo build --release --target x86_64-pc-windows-msvc
 
 The `.exe` ends up in `target\x86_64-pc-windows-msvc\release\KPS-Counter.exe`.
 
-To run the tests:
+To run the tests (the engine lives in the `kps-core` crate of the same workspace):
 
 ```powershell
-cargo test --release --target x86_64-pc-windows-msvc
+cargo test --workspace --release --target x86_64-pc-windows-msvc
 ```
 
 ---

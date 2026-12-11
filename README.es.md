@@ -153,8 +153,16 @@ No.
 - **Botones del ratón 6 en adelante:** Windows solo informa de los botones 1–5. Los botones extra
   funcionan si el software de tu ratón los asigna a una tecla.
 
-El [manual completo](docs/MANUAL.md) lo explica todo con detalle: cada opción del menú, el formato
-de los perfiles, la arquitectura, las pruebas y las mediciones.
+---
+
+## 📚 Documentación
+
+- **[Guía de usuario](docs/USER_GUIDE.es.md)** ([in English](docs/USER_GUIDE.md)): cada opción del
+  menú, pestañas, instancias, autoguardado, el formato de los perfiles y las limitaciones conocidas.
+- **[Arquitectura](docs/ARCHITECTURE.md)**: cómo está hecho y por qué (en inglés).
+- **[Rendimiento](docs/PERFORMANCE.md)**: mediciones de CPU, memoria y disco (en inglés).
+- **[Pruebas](docs/TESTING.md)**: qué cubren las pruebas automáticas y cómo ejecutarlas (en inglés).
+- **[Registro de cambios](CHANGELOG.md)**: qué cambió en cada versión (en inglés).
 
 ---
 
@@ -179,10 +187,10 @@ cargo build --release --target x86_64-pc-windows-msvc
 
 El `.exe` queda en `target\x86_64-pc-windows-msvc\release\KPS-Counter.exe`.
 
-Para ejecutar las pruebas:
+Para ejecutar las pruebas (el motor está en el crate `kps-core` del mismo espacio de trabajo):
 
 ```powershell
-cargo test --release --target x86_64-pc-windows-msvc
+cargo test --workspace --release --target x86_64-pc-windows-msvc
 ```
 
 ---

@@ -1,0 +1,16 @@
+[package]
+name = "kps-core"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Motor de KPS Counter: conteo, estadísticas, distribución y perfiles, sin dependencias de Windows ni de la interfaz."
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# Lectura/escritura de presets JSON. Se usa a través de `serde_json::Value` (sin derive) para
+# validar campo a campo: un valor inválido se sustituye por su valor predeterminado en lugar de
+# rechazar el archivo entero y perder la memoria histórica del preset.
+serde_json = "1"

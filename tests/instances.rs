@@ -5,7 +5,7 @@
 #![cfg(windows)]
 
 use kps_counter::ui::instance_id;
-use kps_counter::win::SingleInstance;
+use kps_counter::win::{LockError, SingleInstance};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -30,7 +30,7 @@ fn helper_hold_lock() {
     ) else {
         return; // ejecución normal de la batería: no hace nada
     };
-    let lock = SingleInstance::acquire(&id).expect("el hijo debe obtener el bloqueo");
+    let lock = SingleInstance::acquire(&id).unwrap_or_else(|e| panic!("el hijo: {e:?}"));
     std::fs::write(&flag, "locked").unwrap();
     std::thread::sleep(Duration::from_secs(60));
     drop(lock);
@@ -68,7 +68,7 @@ fn lock_is_exclusive_across_processes_and_released_when_the_process_dies() {
     // Otro proceso lo tiene: no se puede abrir el mismo perfil aquí.
     assert!(SingleInstance::is_taken(&id), "debe verse en uso");
     assert!(
-        SingleInstance::acquire(&id).is_none(),
+        matches!(SingleInstance::acquire(&id), Err(LockError::InUse)),
         "no se puede tomar dos veces"
     );
     // Consultar no lo toma ni lo altera.
@@ -82,7 +82,8 @@ fn lock_is_exclusive_across_processes_and_released_when_the_process_dies() {
         !SingleInstance::is_taken(&id),
         "bloqueo obsoleto tras matar el proceso"
     );
-    let again = SingleInstance::acquire(&id).expect("se recupera tras el cierre inesperado");
+    let again = SingleInstance::acquire(&id)
+        .unwrap_or_else(|e| panic!("se recupera tras el cierre inesperado: {e:?}"));
     assert!(SingleInstance::is_taken(&id));
     drop(again);
     assert!(!SingleInstance::is_taken(&id), "se libera al cerrar");
@@ -101,7 +102,7 @@ fn simultaneous_acquisitions_only_one_wins() {
                 std::thread::spawn(move || {
                     barrier.wait();
                     let lock = SingleInstance::acquire(&id);
-                    let won = lock.is_some();
+                    let won = lock.is_ok();
                     done.wait();
                     drop(lock);
                     won
@@ -136,4 +137,39 @@ fn same_profile_by_different_paths_has_the_same_identity() {
     // Estable (no depende del proceso ni de la compilación): FNV-1a de 16 cifras hex.
     assert_eq!(id.len(), 16);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Si Windows no puede crear el bloqueo por un motivo distinto de que otra instancia lo tenga
+/// (aquí, porque ya existe un objeto de otro tipo con el mismo nombre), no se puede garantizar la
+/// exclusión: el perfil no se abre (antes se abría igualmente).
+#[test]
+fn lock_fails_closed_when_exclusion_cannot_be_guaranteed() {
+    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_INVALID_HANDLE};
+    use windows_sys::Win32::System::Threading::CreateEventW;
+    let id = unique_id("closed");
+    let name: Vec<u16> = format!("Local\\KPSCounter-{id}")
+        .encode_utf16()
+        .chain([0])
+        .collect();
+    // SAFETY: nombre válido terminado en NUL; el handle se cierra al final.
+    let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, name.as_ptr()) };
+    assert!(!event.is_null());
+    for _ in 0..3 {
+        assert!(
+            matches!(
+                SingleInstance::acquire(&id),
+                Err(LockError::Unavailable(ERROR_INVALID_HANDLE))
+            ),
+            "sin garantía de exclusión no se abre"
+        );
+    }
+    // SAFETY: handle propio.
+    unsafe { CloseHandle(event) };
+    // Sin el conflicto, el bloqueo se obtiene con normalidad.
+    let lock = SingleInstance::acquire(&id).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(matches!(
+        SingleInstance::acquire(&id),
+        Err(LockError::InUse)
+    ));
+    drop(lock);
 }

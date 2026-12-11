@@ -1,12 +1,25 @@
-[package]
-name = "kps-counter"
-version = "1.0.0"
+# Espacio de trabajo: la aplicación Win32 (este paquete) y el motor `kps-core`, que no depende de
+# Windows ni de la interfaz (el compilador impide que lo haga: no tiene `windows-sys`).
+[workspace]
+members = ["kps-core"]
+
+[workspace.package]
+version = "1.1.0"
 authors = ["Hailey_SS"]
 edition = "2021"
 rust-version = "1.77"
-description = "Contador de pulsaciones por segundo (KPS) para Windows basado en Raw Input."
 license = "MIT"
 repository = "https://github.com/haiscs/KPS-Counter"
+
+[package]
+name = "kps-counter"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Contador de pulsaciones por segundo (KPS) para Windows basado en Raw Input."
+license.workspace = true
+repository.workspace = true
 publish = false
 
 [lib]
@@ -18,10 +31,8 @@ name = "KPS-Counter"
 path = "src/main.rs"
 
 [dependencies]
-# Lectura/escritura de presets JSON. Se usa a través de `serde_json::Value` (sin derive) para
-# validar campo a campo: un valor inválido se sustituye por su valor predeterminado en lugar de
-# rechazar el archivo entero y perder la memoria histórica del preset.
-serde_json = "1"
+# Motor KPS, estadísticas, distribución, pestañas, configuración y perfiles JSON (sin Win32).
+kps-core = { path = "kps-core" }
 
 # Enlaces FFI sin coste en tiempo de ejecución a la API de Windows.
 # `windows-sys` (y no `windows`) porque solo expone declaraciones `extern`, compila rápido y no
