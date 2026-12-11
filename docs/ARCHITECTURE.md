@@ -154,6 +154,10 @@ If any step fails, the real file and the previous backup are untouched.
   later failed save can't remove it. A damaged `.bak` never replaces valid data.
 - Field-by-field validation: an invalid value falls back to its default with a notice; the rest
   of the file, and especially the memory, is kept.
+- Bounded input: a profile over 16 MB (`MAX_PRESET_BYTES`; the largest the program writes is
+  about 6 MB) isn't read and is treated as damaged. Lists are capped before processing
+  (`MAX_LIST_ITEMS` = 4096, the latest 1000 sessions of each history), and notices quote only
+  the start of an invalid element. Preferences and old `.ini` files are limited to 1 MB.
 - A file from a newer schema is never opened or overwritten.
 
 ### Save thread

@@ -11,6 +11,7 @@ catalog! {
     ErrNewerSchema => "created by a newer version of KPS Counter (schema_version {0}; this version supports up to {1})",
         "creado por una versión más reciente de KPS Counter (schema_version {0}; esta versión admite hasta {1})";
     ErrInvalidJson => "invalid JSON: {0}", "JSON inválido: {0}";
+    ErrFileTooLarge => "the file is too large ({0} MB; the limit is {1} MB)", "el archivo es demasiado grande ({0} MB; el límite es {1} MB)";
     ErrNotJsonObject => "not a JSON object", "no es un objeto JSON";
     ErrNoSchema => "missing schema_version: not a KPS Counter preset", "falta schema_version: no es un preset de KPS Counter";
     ErrUnknownSchema => "unknown schema_version {0}", "schema_version {0} desconocida";
@@ -37,6 +38,7 @@ catalog! {
     WarnInputRelocated => "configuration.inputs: {0} did not fit in its cell (column repeated or beyond {1}) and was placed in the first free cell of its row",
         "configuration.inputs: {0} no cabía en su celda (columna repetida o mayor que {1}) y se colocó en la primera celda libre de su fila";
     WarnInvalidTab => "invalid tab skipped: {0}", "pestaña inválida omitida: {0}";
+    WarnTooManyItems => "{0}: only the first {1} of {2} elements were read", "{0}: solo se leyeron los primeros {1} de {2} elementos";
     WarnInvalidPerKey => "memory.per_key: invalid entry {0}", "memory.per_key: entrada inválida {0}";
     WarnInvalidSession => "memory.history: invalid session skipped", "memory.history: sesión inválida omitida";
     WarnTotalFixed => "memory.total_presses ({0}) was lower than the sum per entry ({1}); corrected",

@@ -64,7 +64,7 @@ pub use parser::from_json;
 pub use run::ProfileRun;
 pub use storage::{
     atomic_write, backup_path, create_preset, dated_copy, ensure_writable_dir, file_stem_for,
-    load_file, open_preset, temp_path, unique_path, Loaded, Source,
+    load_file, open_preset, read_limited, temp_path, unique_path, Loaded, Source, MAX_PRESET_BYTES,
 };
 pub use time::{format_utc, now_unix, parse_utc, utc_parts};
 pub use writer::{set_labeler, to_json};

@@ -369,6 +369,8 @@ autosave).
 - Recovery: if the file is damaged or missing, the `.tmp` copy is used (if it's valid and at
   least as recent) or the `.bak`. The damaged file is kept as `<profile>.json.damaged-<date>` and
   the recovered copy becomes the main file. A damaged `.bak` copy never replaces valid data.
+- A profile file over 16 MB isn't read (the largest the program writes is about 6 MB): it's
+  treated like a damaged file.
 - A file from a newer schema is never opened or changed (the selector shows it as "ignored",
   with the reason).
 - *Clear historical memory* first saves a copy `<profile>.json.cleared-<date>`.

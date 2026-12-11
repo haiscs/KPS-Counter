@@ -38,6 +38,18 @@ impl ProfileRun {
         }
     }
 
+    /// Ids de pestaña con datos guardados o de esta ejecución (récord, historial o máximo de
+    /// sesión), existan aún o no: una pestaña nueva no debe reutilizarlos.
+    pub fn known_tab_ids(&self, session: &Ledger) -> Vec<u32> {
+        let mut ids: Vec<u32> = self.memory.tabs.iter().map(|t| t.id).collect();
+        for &(id, _) in self.committed.tab_max.iter().chain(&session.tab_max) {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        ids
+    }
+
     /// Totales de esta ejecución: lo ya retirado + la sesión en curso.
     pub fn run_ledger(&self, session: &Ledger) -> Ledger {
         let mut run = self.committed.clone();

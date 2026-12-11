@@ -128,11 +128,12 @@ impl Config {
         let mut used: Vec<u32> = Vec::new();
         for i in 0..self.tabs.len() {
             if self.tabs[i].id == 0 || used.contains(&self.tabs[i].id) {
-                self.tabs[i].id = used
+                let taken: Vec<u32> = used
                     .iter()
-                    .chain(self.tabs.iter().map(|t| &t.id))
-                    .max()
-                    .map_or(1, |m| m + 1);
+                    .copied()
+                    .chain(self.tabs.iter().map(|t| t.id))
+                    .collect();
+                self.tabs[i].id = new_tab_id(&taken);
             }
             used.push(self.tabs[i].id);
             let name = clean_name(&self.tabs[i].name);
@@ -338,11 +339,21 @@ impl Config {
     }
 
     /// Crea una pestaña vacía al final. Devuelve su índice, o `None` si ya hay [`MAX_TABS`].
-    pub fn add_tab(&mut self, name: &str) -> Option<usize> {
+    ///
+    /// `reserved` son ids que ya no tienen pestaña pero conservan datos (récord, historial o
+    /// máximos de la sesión de una pestaña eliminada): la nueva no los reutiliza, para no
+    /// heredar nada de otra.
+    pub fn add_tab(&mut self, name: &str, reserved: &[u32]) -> Option<usize> {
         if self.tabs.len() >= MAX_TABS {
             return None;
         }
-        let id = self.tabs.iter().map(|t| t.id).max().unwrap_or(0) + 1;
+        let used: Vec<u32> = self
+            .tabs
+            .iter()
+            .map(|t| t.id)
+            .chain(reserved.iter().copied())
+            .collect();
+        let id = new_tab_id(&used);
         let name = clean_name(name);
         let name = if name.is_empty() {
             default_tab_name(self.tabs.len() + 1)
@@ -412,6 +423,14 @@ impl Config {
             .unwrap_or(0);
         true
     }
+}
+
+/// Id para una pestaña nueva, distinto de todos los de `used` y nunca 0: el siguiente al mayor
+/// (los ids crecen y no se reutilizan) o, si el mayor ya es `u32::MAX`, el menor libre. Siempre
+/// hay uno libre: `used` nunca tiene más de unas decenas de ids.
+fn new_tab_id(used: &[u32]) -> u32 {
+    let next = used.iter().copied().max().unwrap_or(0).checked_add(1);
+    next.unwrap_or_else(|| (1..=u32::MAX).find(|id| !used.contains(id)).unwrap_or(1))
 }
 
 #[cfg(test)]
@@ -513,7 +532,7 @@ mod tests {
     #[test]
     fn create_rename_reorder_and_remove_tabs() {
         let mut c = sample();
-        let t = c.add_tab("  Extra\u{7}  ").unwrap();
+        let t = c.add_tab("  Extra\u{7}  ", &[]).unwrap();
         assert_eq!(
             (c.tabs[t].name.as_str(), c.tabs[t].id, c.tabs[t].lines),
             ("Extra", 4, 0)
@@ -543,8 +562,52 @@ mod tests {
         );
         // Límite de pestañas.
         let mut d = Config::default();
-        while d.add_tab("x").is_some() {}
+        while d.add_tab("x", &[]).is_some() {}
         assert_eq!(d.tabs.len(), MAX_TABS);
+    }
+
+    #[test]
+    fn new_tab_ids_never_overflow_or_repeat() {
+        // Un preset puede traer el id más alto posible: la pestaña nueva toma el menor libre.
+        let mut c = Config::default();
+        c.tabs[0].id = u32::MAX;
+        let t = c.add_tab("B", &[]).unwrap();
+        assert_eq!(c.tabs[t].id, 1);
+        let t = c.add_tab("C", &[2]).unwrap();
+        assert_eq!(c.tabs[t].id, 3, "tampoco toma un id reservado");
+        while c.add_tab("x", &[]).is_some() {}
+        let mut ids: Vec<u32> = c.tabs.iter().map(|t| t.id).collect();
+        assert!(!ids.contains(&0));
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), MAX_TABS, "ids únicos");
+
+        // Duplicados y ceros junto al máximo al normalizar.
+        let mut d = Config::default();
+        d.tabs = ["A", "B", "C"]
+            .iter()
+            .zip([u32::MAX, u32::MAX, 0])
+            .map(|(name, id)| TabDef {
+                id,
+                name: (*name).into(),
+                lines: 0,
+            })
+            .collect();
+        d.normalize_tabs();
+        let ids: Vec<u32> = d.tabs.iter().map(|t| t.id).collect();
+        assert_eq!(ids, vec![u32::MAX, 1, 2]);
+    }
+
+    #[test]
+    fn a_new_tab_does_not_reuse_the_id_of_a_removed_one() {
+        let mut c = sample();
+        let last = c.tabs.len() - 1;
+        let removed = c.tabs[last].id;
+        assert!(c.remove_tab(last, RemoveTab::DropEntries));
+        // Sin la reserva, el id del final se reutilizaría y la pestaña nueva heredaría su récord.
+        let t = c.add_tab("Nueva", &[removed]).unwrap();
+        assert_ne!(c.tabs[t].id, removed);
+        assert_eq!(c.tabs[t].id, removed + 1);
     }
 
     #[test]

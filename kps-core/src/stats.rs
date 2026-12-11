@@ -250,6 +250,9 @@ impl SessionStats {
     pub fn reconfigure_tabs(&mut self, keys: &[KeyId], tabs: &[u32]) {
         let keys: Vec<KeyId> = keys.iter().copied().take(MAX_KEYS).collect();
         self.held = 0; // el hilo de captura la vuelve a publicar enseguida
+                       // Reasignar pestañas puede cambiar los máximos por pestaña sin ninguna pulsación: el
+                       // estado nuevo debe ser posterior a todos los anteriores para el autoguardado.
+        self.seq += 1;
         if keys.len() == self.keys.len() {
             let new_slot: Option<Vec<usize>> = self
                 .keys
@@ -483,5 +486,29 @@ mod tests {
         assert_eq!(a.total, 7);
         assert_eq!(a.max_kps, 5);
         assert_eq!((a.get(KeyId::Z), a.get(KeyId::X)), (4, 3));
+    }
+
+    /// Todo cambio de teclas o pestañas produce un estado posterior para el autoguardado, aunque
+    /// no haya pulsaciones (el registro anterior ya no describe la sesión).
+    #[test]
+    fn every_reconfiguration_yields_a_newer_record() {
+        let t = Instant::now();
+        let mut s = SessionStats::new(&[KeyId::Z, KeyId::X]);
+        s.register(0, t);
+        let mut last = s.press_record();
+        let changes: [(&[KeyId], &[u32]); 4] = [
+            (&[KeyId::Z, KeyId::X], &[2, 1]), // mover entre pestañas
+            (&[KeyId::X, KeyId::Z], &[1, 2]), // reordenar
+            (&[KeyId::X, KeyId::Z], &[1, 2]), // sin cambios visibles
+            (&[KeyId::Z], &[1]),              // quitar una entrada
+        ];
+        for (keys, tabs) in changes {
+            s.reconfigure_tabs(keys, tabs);
+            let now = s.press_record();
+            assert!((now.generation, now.seq) > (last.generation, last.seq));
+            assert_eq!(now.ledger, s.ledger());
+            last = now;
+        }
+        assert_eq!(s.ledger().total, 1, "reconfigurar no cuenta pulsaciones");
     }
 }

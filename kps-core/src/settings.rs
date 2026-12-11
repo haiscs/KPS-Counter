@@ -129,9 +129,14 @@ pub fn to_json(s: &Settings) -> String {
     text
 }
 
-/// Lee las preferencias (valores predeterminados si el archivo no existe o está dañado).
+/// Tamaño máximo de los archivos pequeños (preferencias y configuración antigua `.ini`): ocupan
+/// unos cientos de bytes; uno mayor no es suyo y no se lee.
+pub const MAX_SMALL_FILE_BYTES: u64 = 1024 * 1024;
+
+/// Lee las preferencias (valores predeterminados si el archivo no existe, está dañado o es
+/// demasiado grande).
 pub fn load(path: &Path) -> Settings {
-    std::fs::read_to_string(path)
+    crate::preset::read_limited(path, MAX_SMALL_FILE_BYTES)
         .map(|t| parse(&t))
         .unwrap_or_default()
 }

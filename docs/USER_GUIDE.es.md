@@ -369,6 +369,8 @@ autoguardado predeterminado).
   menos tan reciente) o la `.bak`. El archivo dañado se conserva como
   `<perfil>.json.damaged-<fecha>` y la copia recuperada pasa a ser el archivo principal. Una
   copia `.bak` dañada nunca sustituye a datos válidos.
+- Un archivo de perfil de más de 16 MB no se lee (el mayor que escribe el programa ocupa unos
+  6 MB): se trata como un archivo dañado.
 - Un archivo de un esquema más reciente no se abre ni se modifica (se indica como «ignorado» en
   el selector, con el motivo).
 - *Borrar memoria histórica* guarda antes una copia `<perfil>.json.cleared-<fecha>`.

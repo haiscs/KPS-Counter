@@ -304,9 +304,11 @@ impl App {
                 });
             }
         }
+        // Ids de pestañas eliminadas que aún tienen récord o historial: no se reutilizan.
+        let reserved = self.active.run.known_tab_ids(&self.shared.session_ledger());
         let t = self
             .config
-            .add_tab(name)
+            .add_tab(name, &reserved)
             .ok_or(())
             .map_err(|_| trf(T::TabLimit, &[&crate::tabs::MAX_TABS]));
         match t {

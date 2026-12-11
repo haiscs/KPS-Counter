@@ -10,6 +10,42 @@ use crate::i18n::{tr, trf, T};
 use crate::keys::KeyId;
 use serde_json::{Map, Value};
 
+/// Máximo de elementos que se leen de cada lista del archivo (entradas, pestañas, teclas,
+/// pulsaciones por entrada, memoria por pestaña). Un perfil válido nunca se acerca: hay como
+/// mucho 32 entradas y 32 pestañas, y menos de 1000 entradas distintas posibles. Así una lista
+/// manipulada no multiplica el trabajo ni los avisos.
+pub const MAX_LIST_ITEMS: usize = 4096;
+
+/// Los primeros `max` elementos de una lista, con un aviso si sobran.
+fn capped<'a>(
+    items: &'a [Value],
+    what: &str,
+    max: usize,
+    warnings: &mut Vec<String>,
+) -> &'a [Value] {
+    if items.len() > max {
+        warnings.push(trf(T::WarnTooManyItems, &[&what, &max, &items.len()]));
+        &items[..max]
+    } else {
+        items
+    }
+}
+
+/// Las últimas [`MAX_HISTORY`] sesiones de un historial: las anteriores se descartarían igual.
+fn recent(items: &[Value]) -> &[Value] {
+    &items[items.len().saturating_sub(MAX_HISTORY)..]
+}
+
+/// Texto breve de un elemento para los avisos: uno enorme no agranda el mensaje.
+fn brief(item: &Value) -> String {
+    const MAX_CHARS: usize = 80;
+    let text = item.to_string();
+    match text.char_indices().nth(MAX_CHARS) {
+        Some((cut, _)) => format!("{}…", &text[..cut]),
+        None => text,
+    }
+}
+
 /// Lector tolerante de una sección: un campo ausente toma su valor predeterminado (compatibilidad
 /// con archivos de versiones anteriores del mismo esquema); un campo con tipo o valor inválido
 /// también, pero genera un aviso.
@@ -134,7 +170,7 @@ fn parse_inputs(items: &[Value], tab_ids: &[u32], warnings: &mut Vec<String>) ->
             Some(Some(id)) => match tab_ids.iter().position(|&t| u64::from(t) == id) {
                 Some(t) => Some(t),
                 None => {
-                    warnings.push(tr(T::WarnUnknownTab).to_owned() + &format!(" {item}"));
+                    warnings.push(tr(T::WarnUnknownTab).to_owned() + " " + &brief(item));
                     Some(0)
                 }
             },
@@ -144,7 +180,7 @@ fn parse_inputs(items: &[Value], tab_ids: &[u32], warnings: &mut Vec<String>) ->
             (Some(key), Some(line), Some(position), Some(tab)) => {
                 entries.push((tab, line, position, order, key))
             }
-            _ => warnings.push(trf(T::WarnInvalidInput, &[item])),
+            _ => warnings.push(trf(T::WarnInvalidInput, &[&brief(item)])),
         }
     }
     entries.sort_by_key(|&(tab, line, position, order, _)| (tab, line, position, order));
@@ -180,7 +216,7 @@ fn parse_tabs(v: Option<&Value>, warnings: &mut Vec<String>) -> Vec<TabDef> {
     match v {
         None => {}
         Some(Value::Array(items)) => {
-            for item in items {
+            for item in capped(items, "configuration.tabs", MAX_LIST_ITEMS, warnings) {
                 let id = item
                     .get("id")
                     .and_then(Value::as_u64)
@@ -194,7 +230,7 @@ fn parse_tabs(v: Option<&Value>, warnings: &mut Vec<String>) -> Vec<TabDef> {
                             name: name.to_owned(),
                             lines: 0,
                         }),
-                    _ => warnings.push(trf(T::WarnInvalidTab, &[item])),
+                    _ => warnings.push(trf(T::WarnInvalidTab, &[&brief(item)])),
                 }
             }
         }
@@ -217,6 +253,7 @@ fn parse_configuration(root: &Map<String, Value>, warnings: &mut Vec<String>) ->
     let mut columns = Vec::new();
     let (keys, lines) = match (s.get("inputs"), s.get("keys")) {
         (Some(Value::Array(items)), _) => {
+            let items = capped(items, "configuration.inputs", MAX_LIST_ITEMS, s.warnings);
             let (b, c) = parse_inputs(items, &tab_ids, s.warnings);
             blocks = Some(b);
             columns = c;
@@ -229,10 +266,10 @@ fn parse_configuration(root: &Map<String, Value>, warnings: &mut Vec<String>) ->
         // Esquema 1: lista de teclas en una sola fila.
         (None, Some(Value::Array(items))) => {
             let mut keys = Vec::new();
-            for item in items {
+            for item in capped(items, "configuration.keys", MAX_LIST_ITEMS, s.warnings) {
                 match parse_key(item).filter(|k| k.is_keyboard()) {
                     Some(k) => keys.push(k),
-                    None => s.warnings.push(trf(T::WarnInvalidKey, &[item])),
+                    None => s.warnings.push(trf(T::WarnInvalidKey, &[&brief(item)])),
                 }
             }
             let lines = vec![keys.len()];
@@ -362,23 +399,20 @@ fn parse_tab_memory(v: Option<&Value>, warnings: &mut Vec<String>) -> Vec<TabMem
         warnings.push(trf(T::WarnInvalidValue, &[&"memory.tabs"]));
         return out;
     };
-    for item in items {
+    for item in capped(items, "memory.tabs", MAX_LIST_ITEMS, warnings) {
         let id = item
             .get("id")
             .and_then(Value::as_u64)
             .and_then(|n| u32::try_from(n).ok());
         let Some(id) = id.filter(|id| !out.iter().any(|t| t.id == *id)) else {
-            warnings.push(trf(T::WarnInvalidTab, &[item]));
+            warnings.push(trf(T::WarnInvalidTab, &[&brief(item)]));
             continue;
         };
-        let mut history: Vec<SessionRecord> = item
+        let history: Vec<SessionRecord> = item
             .get("history")
             .and_then(Value::as_array)
-            .map(|h| h.iter().filter_map(parse_session).collect())
+            .map(|h| recent(h).iter().filter_map(parse_session).collect())
             .unwrap_or_default();
-        if history.len() > MAX_HISTORY {
-            history.drain(..history.len() - MAX_HISTORY);
-        }
         out.push(TabMemory {
             id,
             max_kps: item
@@ -402,7 +436,7 @@ fn parse_memory(root: &Map<String, Value>, warnings: &mut Vec<String>) -> Memory
     if let Some(v) = s.get("per_key") {
         match v.as_array() {
             Some(items) => {
-                for item in items {
+                for item in capped(items, "memory.per_key", MAX_LIST_ITEMS, s.warnings) {
                     // «input» (esquema 2) o «key» (esquema 1).
                     let entry = item
                         .get("input")
@@ -414,7 +448,7 @@ fn parse_memory(root: &Map<String, Value>, warnings: &mut Vec<String>) -> Memory
                             Some(e) => e.1 += n,
                             None => per_key.push((k, n)),
                         },
-                        None => s.warnings.push(trf(T::WarnInvalidPerKey, &[item])),
+                        None => s.warnings.push(trf(T::WarnInvalidPerKey, &[&brief(item)])),
                     }
                 }
             }
@@ -426,7 +460,7 @@ fn parse_memory(root: &Map<String, Value>, warnings: &mut Vec<String>) -> Memory
     if let Some(v) = s.get("history") {
         match v.as_array() {
             Some(items) => {
-                for item in items {
+                for item in recent(items) {
                     match parse_session(item) {
                         Some(r) => history.push(r),
                         None => s.warnings.push(tr(T::WarnInvalidSession).to_owned()),
@@ -600,6 +634,74 @@ mod tests {
         assert_eq!(p.config.active_tab, 1);
         // Pestaña repetida, pestaña inexistente y entrada repetida.
         assert_eq!(warnings.len(), 3, "{warnings:?}");
+    }
+
+    /// Listas desmesuradas (de un archivo manipulado): solo se procesa hasta el límite, con un
+    /// aviso, y de un historial solo las sesiones más recientes. Los avisos no copian elementos
+    /// enormes.
+    #[test]
+    fn oversized_lists_are_capped_before_processing() {
+        let session = |i: usize| {
+            format!(
+                r#"{{"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:01Z","presses":{i},"max_kps":1}}"#
+            )
+        };
+        let many = |n: usize, item: &dyn Fn(usize) -> String| {
+            (0..n).map(item).collect::<Vec<_>>().join(",")
+        };
+        let huge_name = "x".repeat(100_000);
+        let text = format!(
+            r#"{{ "schema_version": 3, "name": "d",
+              "configuration": {{
+                "tabs": [ {{ "id": 0, "name": "{huge_name}" }}, {tabs} ],
+                "inputs": [ {inputs} ] }},
+              "memory": {{
+                "per_key": [ {per_key} ],
+                "history": [ {history} ],
+                "tabs": [ {{ "id": 1, "history": [ {history} ] }}, {mem_tabs} ] }} }}"#,
+            tabs = many(MAX_LIST_ITEMS * 3, &|i| format!(
+                r#"{{"id":{},"name":"t"}}"#,
+                i + 1
+            )),
+            inputs = many(MAX_LIST_ITEMS * 3, &|_| r#"{"id":"key:0x002C"}"#.into()),
+            per_key = many(MAX_LIST_ITEMS * 3, &|_| {
+                r#"{"input":"key:0x002C","presses":1}"#.into()
+            }),
+            history = many(MAX_HISTORY * 3, &session),
+            mem_tabs = many(MAX_LIST_ITEMS * 3, &|i| format!(r#"{{"id":{}}}"#, i + 2)),
+        );
+        let (p, warnings, _) = from_json(&text, "x").unwrap();
+        assert_eq!(p.config.tabs.len(), crate::tabs::MAX_TABS);
+        assert_eq!(p.config.keys, vec![KeyId::Z]);
+        assert_eq!(
+            p.memory.get(KeyId::Z),
+            MAX_LIST_ITEMS as u64,
+            "solo los primeros"
+        );
+        let presses: Vec<u64> = p.memory.history.iter().map(|r| r.presses).collect();
+        let last: Vec<u64> = (MAX_HISTORY * 2..MAX_HISTORY * 3)
+            .map(|i| i as u64)
+            .collect();
+        assert_eq!(presses, last, "las sesiones más recientes");
+        assert_eq!(p.memory.tabs.len(), MAX_LIST_ITEMS);
+        assert_eq!(p.memory.tabs[0].history.len(), MAX_HISTORY);
+        for what in [
+            "configuration.tabs",
+            "configuration.inputs",
+            "memory.per_key",
+            "memory.tabs",
+        ] {
+            assert!(
+                warnings
+                    .iter()
+                    .any(|w| w.starts_with(what) && w.contains("4096")),
+                "{what}"
+            );
+        }
+        assert!(
+            warnings.iter().all(|w| w.chars().count() < 300),
+            "ningún aviso copia el nombre enorme"
+        );
     }
 
     #[test]

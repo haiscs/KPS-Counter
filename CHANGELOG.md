@@ -2,6 +2,28 @@
 
 All notable changes to KPS Counter. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.1.2] — 2026-12-11
+
+### Fixed
+
+- Moving entries between tabs without pressing anything could leave the new tab's record out of
+  the file when autosave after every press was on; it was only saved with the next press. Every
+  change of tabs or entries is now saved with the state it produces.
+- A new tab could get the identifier of a tab deleted earlier and show that tab's record and
+  history. Identifiers of deleted tabs that still have data are no longer reused.
+- In a profile whose tab identifier was the highest possible value, a new tab could get an
+  invalid identifier. New identifiers are always valid and unique.
+
+### Changed
+
+- Profiles larger than 16 MB are not read. The largest profile the program can write (32 tabs
+  with full history) takes about 6 MB. A file over the limit is handled like a damaged one: the
+  backup copy is used and the file is kept aside. Preferences and old `.ini` files are limited
+  to 1 MB.
+- Lists inside a profile are capped before being processed (4096 elements; the latest 1000
+  sessions of each history), and the notices about invalid elements show only the start of each
+  one.
+
 ## [1.1.1] — 2026-12-11
 
 ### Changed
@@ -70,6 +92,7 @@ First public release.
 - Overlay: always on top, borderless, transparent, click-through; hide/show shortcut.
 - Start with Windows (hidden), configurable autosave, English and Spanish.
 
+[1.1.2]: https://github.com/haiscs/KPS-Counter/releases/tag/1.1.2
 [1.1.1]: https://github.com/haiscs/KPS-Counter/releases/tag/1.1.1
 [1.1.0]: https://github.com/haiscs/KPS-Counter/releases/tag/1.1.0
 [1.0.0]: https://github.com/haiscs/KPS-Counter/releases/tag/1.0.0

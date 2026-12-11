@@ -5,8 +5,37 @@ use super::parser::{parse_document, Document};
 use super::{now_unix, to_json, utc_parts, LoadError, Preset, SCHEMA_VERSION};
 use crate::i18n::{tr, trf, T};
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+
+/// Tamaño máximo de un archivo de perfil. El mayor que escribe el programa (32 pestañas con el
+/// historial lleno, 33 000 sesiones) ocupa unos 6 MB; uno mayor no se lee entero en memoria.
+pub const MAX_PRESET_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Lee un archivo de texto de como mucho `max` bytes. Comprueba el tamaño antes de leer y no lee
+/// más de `max + 1` bytes aunque el archivo crezca mientras tanto, así que la memoria usada
+/// nunca depende de lo que haya en el disco. Si es mayor, devuelve un error `InvalidData` con un
+/// mensaje para el usuario.
+pub fn read_limited(path: &Path, max: u64) -> io::Result<String> {
+    let file = File::open(path)?;
+    let len = file.metadata()?.len();
+    let too_large = |len: u64| {
+        let mb = |n: u64| format!("{:.1}", n as f64 / (1024.0 * 1024.0));
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            trf(T::ErrFileTooLarge, &[&mb(len), &mb(max)]),
+        )
+    };
+    if len > max {
+        return Err(too_large(len));
+    }
+    let mut text = String::with_capacity(usize::try_from(len).unwrap_or(0));
+    file.take(max.saturating_add(1)).read_to_string(&mut text)?;
+    if text.len() as u64 > max {
+        return Err(too_large(text.len() as u64));
+    }
+    Ok(text)
+}
 
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut s = path.as_os_str().to_owned();
@@ -102,7 +131,7 @@ pub(super) fn file_stem(path: &Path) -> String {
 }
 
 fn read_one(path: &Path, fallback: &str) -> Result<Document, LoadError> {
-    match fs::read_to_string(path) {
+    match read_limited(path, MAX_PRESET_BYTES) {
         Ok(text) => parse_document(&text, fallback),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Err(LoadError::Missing),
         Err(e) => Err(LoadError::Damaged(e.to_string())),
@@ -250,6 +279,71 @@ pub fn ensure_writable_dir(dir: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
     use crate::preset::test_util::*;
+
+    /// El perfil más grande que puede escribir el programa (todas las pestañas con el historial
+    /// lleno y los números más largos) cabe de sobra en el límite y se lee igual que se guardó.
+    #[test]
+    fn the_largest_profile_fits_well_within_the_size_limit() {
+        let dir = temp_dir("largest");
+        let path = dir.join("a.json");
+        let mut p = sample();
+        let rec = |i: i64| SessionRecord {
+            started_at: 1_764_612_000 + i * 3600,
+            ended_at: 1_764_612_000 + i * 3600 + 3599,
+            presses: u64::from(u32::MAX),
+            max_kps: u32::MAX,
+        };
+        p.memory.history = (0..MAX_HISTORY as i64).map(rec).collect();
+        p.memory.tabs = (0..crate::tabs::MAX_TABS as u32)
+            .map(|i| TabMemory {
+                id: u32::MAX - i,
+                max_kps: u32::MAX,
+                max_kps_at: Some(1_764_612_000),
+                history: (0..MAX_HISTORY as i64).map(rec).collect(),
+            })
+            .collect();
+        let text = to_json(&p, 1_764_612_000);
+        assert!(
+            (text.len() as u64) < MAX_PRESET_BYTES / 2,
+            "{} bytes",
+            text.len()
+        );
+        atomic_write(&path, &text).unwrap();
+        let loaded = load_file(&path).unwrap();
+        assert_eq!(loaded.preset.memory, p.memory);
+        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Un archivo mayor que el límite no se lee (aunque sea JSON válido): se usa la copia de
+    /// seguridad y el aviso dice por qué.
+    #[test]
+    fn an_oversized_profile_is_not_read_and_the_backup_is_used() {
+        let dir = temp_dir("oversized");
+        let path = dir.join("a.json");
+        let mut p = sample();
+        atomic_write(&path, &to_json(&p, 100)).unwrap();
+        p.memory.total_presses += 1;
+        atomic_write(&path, &to_json(&p, 200)).unwrap(); // la copia .bak es la primera versión
+                                                         // Válido como JSON: el texto del perfil seguido de espacios hasta pasar el límite.
+        let mut big = to_json(&p, 300).into_bytes();
+        big.resize(MAX_PRESET_BYTES as usize + 1, b' ');
+        fs::write(&path, &big).unwrap();
+        let e = read_limited(&path, MAX_PRESET_BYTES).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::InvalidData);
+        let loaded = load_file(&path).unwrap();
+        assert_eq!(loaded.source, Source::Backup);
+        assert!(
+            loaded.warnings.iter().any(|w| w.contains("16.0")),
+            "{:?}",
+            loaded.warnings
+        );
+        // Justo en el límite sí se lee.
+        big.truncate(MAX_PRESET_BYTES as usize);
+        fs::write(&path, &big).unwrap();
+        assert_eq!(load_file(&path).unwrap().source, Source::Main);
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn atomic_write_keeps_backup_and_recovers() {

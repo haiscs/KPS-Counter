@@ -867,6 +867,72 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// Mover entradas entre pestañas sin pulsaciones nuevas cambia los máximos por pestaña de la
+    /// sesión. El contexto que lo acompaña debe escribirse con ese estado, no con el de la última
+    /// pulsación (que tenía la misma generación).
+    #[test]
+    fn per_press_writes_tab_changes_without_new_presses() {
+        let dir = temp_dir("press-tabs");
+        let path = dir.join("a.json");
+        let mut stats = SessionStats::new(&keys());
+        stats.reconfigure_tabs(&keys(), &[1, 1]);
+        let sh = test_shared();
+        let mut mode = PressMode::default();
+        mode.context(
+            Some(Box::new(press_ctx(
+                &path,
+                Memory::default(),
+                &stats,
+                Ledger::default(),
+            ))),
+            false,
+            &sh,
+        );
+        let t0 = Instant::now();
+        for i in 1..=3u64 {
+            stats.register(0, t0 + Duration::from_millis(i));
+            mode.press(stats.press_record(), &sh);
+        }
+        assert_eq!(saved_memory(&path).tab(2), None);
+
+        // Z pasa a la pestaña 2: su ventana (3 pulsaciones) cuenta ya para el máximo de esa
+        // pestaña, sin ninguna pulsación nueva.
+        stats.reconfigure_tabs(&keys(), &[2, 1]);
+        assert_eq!(stats.ledger().tab_max(2), 3);
+        mode.context(
+            Some(Box::new(press_ctx(
+                &path,
+                Memory::default(),
+                &stats,
+                Ledger::default(),
+            ))),
+            true,
+            &sh,
+        );
+        assert_eq!(
+            mode.latest.as_ref().map(|r| &r.ledger),
+            Some(&stats.ledger())
+        );
+        let m = saved_memory(&path);
+        assert_eq!(
+            m.tab(2).map(|t| t.max_kps),
+            Some(3),
+            "máximo de la pestaña 2"
+        );
+        assert_eq!(
+            m.tab(1).map(|t| t.max_kps),
+            Some(3),
+            "la pestaña 1 conserva el suyo"
+        );
+        assert_eq!(m.total_presses, 3, "mover no cuenta nada dos veces");
+
+        // Una pulsación posterior sigue el orden normal.
+        stats.register(1, t0 + Duration::from_millis(10));
+        mode.press(stats.press_record(), &sh);
+        assert_eq!(saved_memory(&path).total_presses, 4);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     /// Al cambiar de preset, las pulsaciones solo se escriben en el preset activo: el anterior no
     /// vuelve a modificarse y el resto de archivos no se tocan.
     #[test]

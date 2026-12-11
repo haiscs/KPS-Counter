@@ -522,7 +522,7 @@ impl Config {
     /// Carga la configuración. Si el archivo no existe se usan los valores predeterminados.
     /// El segundo valor es un aviso para el usuario si el archivo no pudo leerse completo.
     pub fn load(path: &Path) -> (Config, Option<String>) {
-        match fs::read_to_string(path) {
+        match crate::preset::read_limited(path, crate::settings::MAX_SMALL_FILE_BYTES) {
             Ok(text) => {
                 let (cfg, warnings) = Config::parse(&text);
                 let warning = (!warnings.is_empty()).then(|| {
