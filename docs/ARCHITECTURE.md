@@ -37,7 +37,8 @@ kps-core/src/
 ├── layout.rs        Grid (lines and columns with gaps): geometry, drop target, moves
 ├── tabs.rs          Tabs: entries, layout and columns of each one
 ├── config.rs        Profile preferences and their validation; old INI reader
-├── settings.rs      Global options (language, always hide, window buttons)
+├── settings.rs      Global options (language, always hide, window buttons, updates)
+├── color.rs         0xRRGGBB colors as RGB channels and HEX text
 ├── i18n.rs, i18n_catalog.rs   Languages and texts (English and Spanish)
 └── preset/          JSON profiles
     ├── mod.rs       Preset type, schema version, re-exports
@@ -70,6 +71,7 @@ src/
     ├── render.rs    GDI drawing with layers and pre-rendered digit strips
     ├── menu.rs      Building the context menus
     ├── selector.rs  Profile selector (New / Latest / Custom)
+    ├── settings.rs  Open Settings window (every preference, applied immediately)
     ├── prompt.rs    Text and question dialogs
     ├── interval.rs  Autosave interval dialog
     └── tray.rs      Tray icon and application icon

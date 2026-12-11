@@ -14,7 +14,7 @@ Esta guía explica cómo usarlo. Para el funcionamiento interno, consulta
 ## Contenido
 
 - [Funciones](#funciones)
-- [Uso](#uso) · [Menú](#menú) · [Ratón](#ratón) · [Organizar entradas](#organizar-entradas-arrastrar-y-soltar)
+- [Uso](#uso) · [Menú](#menú) · [Configuración](#configuración) · [Ratón](#ratón) · [Organizar entradas](#organizar-entradas-arrastrar-y-soltar)
   · [Pestañas](#pestañas) · [Varias instancias](#varias-instancias) · [Ventana](#ventana)
   · [Opciones](#opciones) · [Idioma](#idioma) · [Línea de órdenes](#línea-de-órdenes)
 - [Perfiles y memoria](#perfiles-y-memoria)
@@ -62,14 +62,20 @@ Esta guía explica cómo usarlo. Para el funcionamiento interno, consulta
 | **Entradas** | *Añadir tecla…* (pulsa la tecla; Esc cancela), *Añadir botón del ratón* (MB1–MB5), *Añadir rueda del ratón* (arriba, abajo, izquierda, derecha); para cada entrada (`KEY: Z`, `MOUSE: MB4`…): *Cambiar tecla…*, *Mover a pestaña*, *Quitar*; *Restablecer entradas (Z, X)*. |
 | **Pestañas** | *Nueva pestaña…*, abrir, *Cambiar nombre…*, *Mover a la izquierda / derecha*, *Eliminar…*. |
 | **Disposición** | *Organizar arrastrando*, *Filas* / *Columnas*, *Todo en una línea*, *Una por línea*. |
-| **Apariencia** | Compacto, sin bordes, siempre visible, fondo transparente, ignorar clics del ratón, opacidad y colores de fondo, texto y acento. |
-| **Estadísticas** | Resumen de la memoria histórica; estadísticas independientes por pestaña o compartidas; *Mostrar récord y total* (predeterminado) o *Mostrar estadísticas de la sesión*; *Reiniciar sesión* (conserva el histórico); *Borrar memoria histórica…* (con confirmación y copia de seguridad). |
-| *Atajo ocultar/mostrar: Ctrl+Shift+K…* | Cambia el atajo global. |
-| **Precisión del KPS** | Decimales (1, 2 o 3) y frecuencias medidas. |
-| **Autoguardado** | Solo al cerrar y al cambiar / cada intervalo / después de cada pulsación. |
-| *Iniciar con Windows (oculto)* · *Ocultar siempre* · **Botones de la ventana** | Ver [Ventana](#ventana) y [Opciones](#opciones). |
-| **Language / Idioma** | English o Español. |
-| *Restablecer preferencias* · *Salir* | Restablecer conserva las estadísticas. *Salir* guarda y cierra. |
+| **Estadísticas** | Resumen de la memoria histórica; *Reiniciar sesión* (conserva el histórico); *Borrar memoria histórica…* (con confirmación y copia de seguridad). |
+| *Abrir configuración…* | Abre la ventana de [Configuración](#configuración). |
+| *Salir* | Guarda y cierra. |
+
+### Configuración
+
+*Menú › Abrir configuración…* abre una ventana con todas las preferencias. Los cambios se aplican al
+momento.
+
+| Página | Contenido |
+|---|---|
+| **Este perfil** (se guarda en el perfil) | Ventana: compacto, sin bordes, siempre visible, fondo transparente, ignorar clics del ratón, opacidad. Estadísticas: independientes por pestaña o compartidas; récord y total (predeterminado) o solo esta sesión; decimales (1, 2 o 3) con las frecuencias medidas. Autoguardado (solo al cerrar y al cambiar / con un intervalo fijo / después de cada pulsación) y su intervalo. Atajo ocultar/mostrar (*Cambiar…* y pulsa el atajo nuevo). *Restablecer las preferencias del perfil…* (conserva las estadísticas). |
+| **Colores** (se guarda en el perfil) | Fondo, texto y acento, cada uno en RGB (0–255) y en HEX (`#RRGGBB` o `#RGB`); al escribir en uno se actualizan el otro y la ventana. *Por defecto* restablece cada color. |
+| **General** (`settings.json`, para todos los perfiles) | *Idioma / Language*, *Iniciar con Windows (oculto)*, *Ocultar siempre*, botones Minimizar y Cerrar (ver [Ventana](#ventana) y [Opciones](#opciones)) y actualizaciones. |
 
 ### Ratón
 
@@ -269,7 +275,7 @@ KPS(t) = (n − 1) + cabeza + cola
 
 ### Idioma
 
-*Menú › Language / Idioma*: **English** (predeterminado) o **Español**. El cambio es inmediato y se
+*Menú › Abrir configuración… › General › Idioma / Language*: **English** (predeterminado) o **Español**. El cambio es inmediato y se
 guarda en `presets\settings.json`, común a todas las instancias. Los nombres de perfiles y pestañas
 no se traducen. Los textos están en `kps-core/src/i18n_catalog.rs` (una entrada por mensaje con su
 texto en cada idioma; añadir un idioma = una columna más y una variante en `Lang`).

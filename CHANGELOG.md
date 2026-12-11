@@ -2,6 +2,23 @@
 
 All notable changes to KPS Counter. Versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased] — 2.0.0
+
+### Added
+
+- **Open Settings** window with every preference, in three pages: *This profile* (window
+  options, statistics, decimals, autosave, shortcut), *Colors* and *General* (language, start
+  with Windows, window buttons, updates). Changes apply immediately.
+- Colors are edited in RGB (0–255) and HEX (`#RRGGBB` or `#RGB`) at the same time: typing in one
+  updates the other and the window.
+- Updates preference (off, ask, download and ask, always), saved in `settings.json`.
+
+### Changed
+
+- The right-click menu keeps the most used items (profile, entries, tabs, layout, statistics);
+  the rest of the options moved to the Settings window.
+- Resetting a profile's preferences now asks for confirmation.
+
 ## [1.1.2] — 2026-12-11
 
 ### Fixed

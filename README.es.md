@@ -77,7 +77,7 @@ cualquiera de la lista.
 
 ### 5. Añade tus teclas
 
-La interfaz empieza en inglés; para ponerla en español: clic derecho → **Language / Idioma** → **Español**.
+La interfaz empieza en inglés; para ponerla en español: clic derecho → **Open Settings…** → **General** → **Language / Idioma** → **Español**.
 
 Clic derecho en la ventana → **Entradas** → **Añadir tecla…** y pulsa la tecla con la que juegas.
 Repite con cada tecla. Los botones del ratón y la rueda están en el mismo menú.

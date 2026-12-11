@@ -58,6 +58,36 @@ impl CloseAction {
     }
 }
 
+/// Qué hace el programa con las versiones nuevas publicadas en las Releases de GitHub.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UpdateMode {
+    /// Desactivado: nunca comprueba ni pregunta.
+    Never,
+    /// Desactivado (preguntar): comprueba en cada apertura y, si hay versión nueva, pregunta si
+    /// actualizar. Predeterminado mientras no se haya elegido otro modo.
+    #[default]
+    Ask,
+    /// Activado: descarga sola la versión nueva y pregunta si aplicarla.
+    Download,
+    /// Siempre: descarga, aplica y reinicia sin preguntar.
+    Always,
+}
+
+impl UpdateMode {
+    pub const ALL: [UpdateMode; 4] = [Self::Never, Self::Ask, Self::Download, Self::Always];
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Never => "never",
+            Self::Ask => "ask",
+            Self::Download => "download",
+            Self::Always => "always",
+        }
+    }
+    pub fn parse(code: &str) -> Option<UpdateMode> {
+        Self::ALL.into_iter().find(|m| m.code() == code)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub language: Lang,
@@ -66,6 +96,15 @@ pub struct Settings {
     /// «Always hide» (predeterminado): Minimizar y Cerrar ocultan la ventana (como el atajo de
     /// ocultar/mostrar) sin consultar `minimize` ni `close`, que solo se usan si se desactiva.
     pub always_hide: bool,
+    /// Modo de actualización elegido; `None` si todavía no se ha preguntado (primera apertura).
+    pub update_mode: Option<UpdateMode>,
+}
+
+impl Settings {
+    /// Modo de actualización en vigor (el predeterminado si aún no se eligió).
+    pub fn updates(&self) -> UpdateMode {
+        self.update_mode.unwrap_or_default()
+    }
 }
 
 impl Default for Settings {
@@ -75,6 +114,7 @@ impl Default for Settings {
             minimize: MinimizeAction::default(),
             close: CloseAction::default(),
             always_hide: true,
+            update_mode: None,
         }
     }
 }
@@ -111,20 +151,24 @@ pub fn parse(text: &str) -> Settings {
         if let Some(b) = root.get("always_hide").and_then(Value::as_bool) {
             s.always_hide = b;
         }
+        s.update_mode = code("updates").as_deref().and_then(UpdateMode::parse);
     }
     s
 }
 
 pub fn to_json(s: &Settings) -> String {
-    let mut text = serde_json::to_string_pretty(&json!({
+    let mut root = json!({
         "schema_version": 1,
         "app": "KPS Counter",
         "language": s.language.code(),
         "minimize_button": s.minimize.code(),
         "close_button": s.close.code(),
         "always_hide": s.always_hide,
-    }))
-    .unwrap_or_default();
+    });
+    if let (Some(mode), Value::Object(map)) = (s.update_mode, &mut root) {
+        map.insert("updates".into(), Value::from(mode.code()));
+    }
+    let mut text = serde_json::to_string_pretty(&root).unwrap_or_default();
     text.push('\n');
     text
 }
@@ -207,6 +251,15 @@ mod tests {
             (MinimizeAction::Hide, CloseAction::Ask)
         );
         update(&path, |s| s.language = Lang::En).unwrap();
+        // Actualizaciones: sin elegir hasta la primera pregunta; luego se conserva.
+        assert_eq!(load(&path).update_mode, None);
+        assert_eq!(load(&path).updates(), UpdateMode::Ask);
+        for mode in UpdateMode::ALL {
+            update(&path, |s| s.update_mode = Some(mode)).unwrap();
+            assert_eq!(load(&path).update_mode, Some(mode));
+            assert!(!load(&path).always_hide, "no toca el resto");
+        }
+        assert_eq!(parse(r#"{"updates":"sometimes"}"#).update_mode, None);
         std::fs::write(&path, "{ dañado").unwrap();
         assert_eq!(load(&path), Settings::default());
         assert_eq!(parse(r#"{"language":"de"}"#).language, Lang::En);

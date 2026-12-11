@@ -124,7 +124,7 @@ catalog! {
     PrecisionPaused => "Calculation paused: the window is hidden", "Cálculo en pausa: la ventana está oculta";
     PrecisionCalc => "Calculation: {0} updates/s measured (target 1000 Hz)", "Cálculo: {0} actualizaciones/s medidas (objetivo 1000 Hz)";
     PrecisionDraw => "Drawing: {0} frames/s measured (only when the figure changes)", "Dibujo: {0} fotogramas/s medidos (solo cuando cambia la cifra)";
-    PrecisionMeasuring => "Measuring rates… (open the menu again)", "Midiendo frecuencias… (vuelve a abrir el menú)";
+    PrecisionMeasuring => "Measuring rates…", "Midiendo frecuencias…";
     PrecisionMonitor => "Monitor: {0} · high-resolution timer: {1}", "Monitor: {0} · temporizador de alta resolución: {1}";
     RefreshUnknown => "unknown refresh rate", "refresco desconocido";
     SummaryTab => "Tab “{0}”: {1} presses · record {2} KPS", "Pestaña «{0}»: {1} pulsaciones · récord {2} KPS";
@@ -243,7 +243,7 @@ catalog! {
     MenuAskEachTime => "Ask each time", "Preguntar cada vez";
     AskMinimizeTitle => "What should Minimize do?", "¿Qué debe hacer Minimizar?";
     AskCloseTitle => "What should Close do?", "¿Qué debe hacer Cerrar?";
-    AskContent => "You can change this later in the menu › Window buttons.", "Puedes cambiarlo después en el menú › Botones de la ventana.";
+    AskContent => "You can change this later in Open Settings › General.", "Puedes cambiarlo después en Abrir configuración › General.";
     AskMinimizeNormal => "Minimize to the taskbar", "Minimizar a la barra de tareas";
     AskMinimizeNormalNote => "The window stays on the taskbar; click it there to restore it.", "La ventana queda en la barra de tareas; haz clic en ella para restaurarla.";
     AskCloseExit => "Close the application", "Cerrar la aplicación";
@@ -254,6 +254,46 @@ catalog! {
     AskRemember => "&Remember my choice", "&Recordar mi elección";
     MenuResetConfig => "Reset preferences", "Restablecer preferencias";
     MenuExit => "Exit", "Salir";
+    MenuOpenSettings => "Open Settings…", "Abrir configuración…";
+
+    // ---- Ventana «Open Settings» -----------------------------------------------------------
+    SetTitle => "Settings", "Configuración";
+    SetPageProfile => "This profile", "Este perfil";
+    SetPageColors => "Colors", "Colores";
+    SetPageGeneral => "General", "General";
+    SetProfileNote => "Saved in the profile “{0}”. Changes apply immediately.", "Se guarda en el perfil «{0}». Los cambios se aplican al momento.";
+    SetColorsNote => "Saved in the profile “{0}”. Type each color in RGB (0–255) or in HEX (#RRGGBB): the other field updates at once.", "Se guarda en el perfil «{0}». Escribe cada color en RGB (0–255) o en HEX (#RRGGBB): el otro campo se actualiza al momento.";
+    SetGeneralNote => "Saved for every profile and instance (settings.json). Changes apply immediately.", "Se guarda para todos los perfiles e instancias (settings.json). Los cambios se aplican al momento.";
+    SetClose => "Close", "Cerrar";
+    SetWindow => "Window", "Ventana";
+    SetOpacity => "Opacity:", "Opacidad:";
+    SetStatistics => "Statistics", "Estadísticas";
+    SetScope => "Header:", "Cabecera:";
+    SetShow => "Show:", "Mostrar:";
+    SetShowHistory => "Record and total (all sessions)", "Récord y total (todas las sesiones)";
+    SetShowSession => "This session only", "Solo esta sesión";
+    SetDecimals => "Decimals:", "Decimales:";
+    SetSaving => "Saving and shortcut", "Guardado y atajo";
+    SetAutosave => "Autosave:", "Autoguardado:";
+    SetAutosaveInterval => "At a fixed interval", "Con un intervalo fijo";
+    SetInterval => "Interval: {0}…", "Intervalo: {0}…";
+    SetHotkey => "Hide/show shortcut: {0}", "Atajo ocultar/mostrar: {0}";
+    SetHotkeyUnavailable => "Hide/show shortcut: {0} (unavailable)", "Atajo ocultar/mostrar: {0} (no disponible)";
+    SetHotkeyChange => "Change…", "Cambiar…";
+    SetResetProfile => "Reset this profile’s preferences…", "Restablecer las preferencias del perfil…";
+    SetResetConfirm => "Reset every preference of “{0}” to its default value? The inputs go back to Z and X in a single tab, and the window options and colors are reset. The statistics and the historical memory are kept.", "¿Restablecer todas las preferencias de «{0}» a su valor predeterminado? Las entradas vuelven a Z y X en una sola pestaña, y se restablecen las opciones de la ventana y los colores. Las estadísticas y la memoria histórica se conservan.";
+    SetColorBackground => "Background", "Fondo";
+    SetColorText => "Text", "Texto";
+    SetColorAccent => "Accent", "Acento";
+    SetColorDefault => "Default", "Por defecto";
+    SetLanguage => "Language / Idioma:", "Idioma / Language:";
+    SetAlwaysHide => "Always hide (Minimize and Close hide the window)", "Ocultar siempre (Minimizar y Cerrar ocultan la ventana)";
+    SetUpdates => "Updates:", "Actualizaciones:";
+    SetUpdatesNote => "New versions are looked for in the Releases of KPS Counter on GitHub.", "Las versiones nuevas se buscan en las Releases de KPS Counter en GitHub.";
+    UpdNever => "Off (never ask)", "Desactivado (nunca preguntar)";
+    UpdAsk => "Off (ask when there is a new version)", "Desactivado (preguntar si hay versión nueva)";
+    UpdDownload => "On (download, ask before applying)", "Activado (descargar y preguntar antes de aplicar)";
+    UpdAlways => "Always (download, apply and restart)", "Siempre (descargar, aplicar y reiniciar)";
 
     // ---- Selector de perfiles ---------------------------------------------------------------
     SelNever => "never", "nunca";

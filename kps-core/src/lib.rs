@@ -20,7 +20,9 @@
 //!   recuperación y guardado en segundo plano.
 //! - [`i18n`]: textos de la interfaz en inglés y español.
 //! - [`settings`]: preferencias globales (idioma), comunes a todos los perfiles.
+//! - [`color`]: colores 0xRRGGBB en RGB y HEX (campos sincronizados de la ventana de ajustes).
 
+pub mod color;
 pub mod config;
 pub mod engine;
 pub mod filter;

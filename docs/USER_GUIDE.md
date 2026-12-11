@@ -13,7 +13,7 @@ This guide explains how to use it. For how it works inside, see
 ## Contents
 
 - [Features](#features)
-- [Using it](#using-it) · [Menu](#menu) · [Mouse](#mouse) · [Arranging entries](#arranging-entries-drag-and-drop)
+- [Using it](#using-it) · [Menu](#menu) · [Settings](#settings) · [Mouse](#mouse) · [Arranging entries](#arranging-entries-drag-and-drop)
   · [Tabs](#tabs) · [Several instances](#several-instances) · [Window](#window)
   · [Options](#options) · [Language](#language) · [Command line](#command-line)
 - [Profiles and memory](#profiles-and-memory)
@@ -61,14 +61,19 @@ This guide explains how to use it. For how it works inside, see
 | **Entries** | *Add key…* (press the key; Esc cancels), *Add mouse button* (MB1–MB5), *Add mouse wheel* (up, down, left, right); for each entry (`KEY: Z`, `MOUSE: MB4`…): *Change key…*, *Move to tab*, *Remove*; *Reset entries (Z, X)*. |
 | **Tabs** | *New tab…*, open, *Rename…*, *Move left / right*, *Delete…*. |
 | **Layout** | *Arrange by dragging*, *Rows* / *Columns*, *All on one line*, *One per line*. |
-| **Appearance** | Compact, borderless, always on top, transparent background, ignore mouse clicks, opacity, and background, text and accent colors. |
-| **Statistics** | Summary of the historical memory; independent statistics per tab or shared; *Show record and total* (default) or *Show session statistics*; *Reset session* (keeps the history); *Clear historical memory…* (with confirmation and a backup copy). |
-| *Hide/show shortcut: Ctrl+Shift+K…* | Changes the global shortcut. |
-| **KPS precision** | Decimals (1, 2 or 3) and measured rates. |
-| **Autosave** | Only when closing and changing / every interval / after every press. |
-| *Start with Windows (hidden)* · *Always hide* · **Window buttons** | See [Window](#window) and [Options](#options). |
-| **Language / Idioma** | English or Español. |
-| *Reset preferences* · *Exit* | Resetting keeps the statistics. *Exit* saves and closes. |
+| **Statistics** | Summary of the historical memory; *Reset session* (keeps the history); *Clear historical memory…* (with confirmation and a backup copy). |
+| *Open Settings…* | Opens the [Settings](#settings) window. |
+| *Exit* | Saves and closes. |
+
+### Settings
+
+*Menu › Open Settings…* opens a window with every preference. Changes apply immediately.
+
+| Page | Contents |
+|---|---|
+| **This profile** (saved in the profile) | Window: compact, borderless, always on top, transparent background, ignore mouse clicks, opacity. Statistics: independent per tab or shared; record and total (default) or this session only; decimals (1, 2 or 3) with the measured rates. Autosave (only when closing and changing / at a fixed interval / after every press) and its interval. Hide/show shortcut (*Change…*, then press the new shortcut). *Reset this profile's preferences…* (keeps the statistics). |
+| **Colors** (saved in the profile) | Background, text and accent, each in RGB (0–255) and HEX (`#RRGGBB` or `#RGB`); typing in one updates the other and the window at once. *Default* restores each color. |
+| **General** (`settings.json`, for every profile) | *Language / Idioma*, *Start with Windows (hidden)*, *Always hide*, Minimize and Close buttons (see [Window](#window) and [Options](#options)), and updates. |
 
 ### Mouse
 
@@ -269,7 +274,7 @@ KPS(t) = (n − 1) + head + tail
 
 ### Language
 
-*Menu › Language / Idioma*: **English** (default) or **Español**. The change is immediate and is
+*Menu › Open Settings… › General › Language / Idioma*: **English** (default) or **Español**. The change is immediate and is
 saved in `presets\settings.json`, shared by every instance. Profile and tab names aren't
 translated. The texts live in `kps-core/src/i18n_catalog.rs` (one entry per message with its
 text in each language; adding a language = one more column and a variant in `Lang`).

@@ -1,9 +1,9 @@
 //! Menú contextual (clic derecho en la ventana o en el icono de la bandeja), menú de una entrada
 //! en modo «Organizar» y menú de una pestaña. Todos los textos salen del catálogo de idiomas.
 
-use crate::config::{Config, StatsScope};
+use crate::config::Config;
 use crate::engine::MAX_KEYS;
-use crate::i18n::{self, tr, trf, Lang, T};
+use crate::i18n::{tr, trf, T};
 use crate::keys::{KeyId, Wheel};
 use crate::mouse::RAW_INPUT_BUTTONS;
 use crate::tabs::MAX_TABS;
@@ -44,6 +44,7 @@ pub const CMD_KPS_DECIMALS: u32 = 185;
 /// + número de decimales (1–3).
 pub const CMD_KPS_DECIMALS_BASE: u32 = 185;
 pub const CMD_NEW_INSTANCE: u32 = 190;
+pub const CMD_OPEN_SETTINGS: u32 = 191;
 pub const CMD_EXIT: u32 = 199;
 /// + índice de la entrada en la lista completa de la instancia.
 pub const CMD_KEY_CHANGE_BASE: u32 = 200;
@@ -144,12 +145,6 @@ pub struct MenuState<'a> {
     pub preset_name: &'a str,
     /// Resumen de la memoria histórica (líneas informativas, no seleccionables).
     pub memory_summary: &'a [String],
-    /// Estado real del inicio automático (leído del registro al abrir el menú).
-    pub autostart: &'a crate::startup::State,
-    /// Frecuencias medidas del modo «KPS con decimales» (líneas informativas).
-    pub precision_info: &'a [String],
-    /// Preferencias globales (comportamiento de los botones Minimizar y Cerrar).
-    pub settings: crate::settings::Settings,
 }
 
 /// Submenú «Mover a la pestaña ▸» de una entrada (`flat`: índice en `config.keys`).
@@ -341,210 +336,18 @@ pub fn build(s: &MenuState) -> PopupMenu {
     );
     menu.submenu(tr(T::MenuOrganize), arrange);
 
-    let look = PopupMenu::new();
-    look.item(CMD_COMPACT, tr(T::MenuCompact), cfg.compact, true);
-    look.item(CMD_BORDERLESS, tr(T::MenuBorderless), cfg.borderless, true);
-    look.item(CMD_TOPMOST, tr(T::MenuTopmost), cfg.always_on_top, true);
-    look.item(
-        CMD_TRANSPARENT,
-        tr(T::MenuTransparent),
-        cfg.transparent_background,
-        true,
-    );
-    look.item(
-        CMD_CLICK_THROUGH,
-        tr(T::MenuClickThrough),
-        cfg.click_through,
-        true,
-    );
-    let opacity = PopupMenu::new();
-    for (i, step) in OPACITY_STEPS.iter().enumerate() {
-        opacity.item(
-            CMD_OPACITY_BASE + i as u32,
-            &format!("{step} %"),
-            cfg.opacity == *step,
-            true,
-        );
-    }
-    look.submenu(tr(T::MenuOpacity), opacity);
-    look.separator();
-    look.item(CMD_BG_COLOR, tr(T::MenuBgColor), false, true);
-    look.item(CMD_TEXT_COLOR, tr(T::MenuTextColor), false, true);
-    look.item(CMD_ACCENT_COLOR, tr(T::MenuAccentColor), false, true);
-    menu.submenu(tr(T::MenuAppearance), look);
-
+    // Estadísticas: resumen de la memoria y las dos acciones más usadas. El resto de opciones
+    // (ámbito, qué se muestra, decimales…) está en la ventana «Open Settings».
     let stats = PopupMenu::new();
     for line in s.memory_summary {
         stats.item(0, line, false, false);
     }
     stats.separator();
-    stats.item(
-        CMD_STATS_INDEPENDENT,
-        tr(T::MenuStatsIndependent),
-        cfg.stats_scope == StatsScope::Independent,
-        true,
-    );
-    stats.item(
-        CMD_STATS_SHARED,
-        tr(T::MenuStatsShared),
-        cfg.stats_scope == StatsScope::Shared,
-        true,
-    );
-    stats.separator();
-    stats.item(
-        CMD_SHOW_HISTORY,
-        tr(T::MenuShowHistory),
-        !cfg.show_session_stats,
-        true,
-    );
-    stats.item(
-        CMD_SHOW_SESSION,
-        tr(T::MenuShowSession),
-        cfg.show_session_stats,
-        true,
-    );
-    stats.separator();
     stats.item(CMD_RESET_STATS, tr(T::MenuResetSession), false, true);
     stats.item(CMD_CLEAR_MEMORY, tr(T::MenuClearMemory), false, true);
     menu.submenu(tr(T::MenuStatistics), stats);
-
-    let hotkey = if s.hotkey_ok {
-        trf(T::MenuHotkey, &[&s.hotkey])
-    } else {
-        trf(T::MenuHotkeyUnavailable, &[&s.hotkey])
-    };
-    menu.item(CMD_HOTKEY, &hotkey, false, can_bind);
     menu.separator();
-
-    let precision = PopupMenu::new();
-    let kd = cfg.kps_display;
-    precision.item(
-        CMD_KPS_DECIMALS,
-        tr(T::MenuDecimalsShow),
-        kd.decimals_enabled,
-        true,
-    );
-    precision.separator();
-    for n in crate::config::MIN_KPS_DECIMALS..=crate::config::MAX_KPS_DECIMALS {
-        let sample = format!("{:.*}", usize::from(n), 15.3);
-        let text = if n == 1 {
-            trf(T::MenuDecimalsOne, &[&sample])
-        } else {
-            trf(T::MenuDecimalsN, &[&n, &sample])
-        };
-        precision.item(
-            CMD_KPS_DECIMALS_BASE + u32::from(n),
-            &text,
-            kd.decimals == n,
-            true,
-        );
-    }
-    if !s.precision_info.is_empty() {
-        precision.separator();
-        for line in s.precision_info {
-            precision.item(0, line, false, false);
-        }
-    }
-    menu.submenu(tr(T::MenuDecimals), precision);
-
-    let autosave = PopupMenu::new();
-    let a = cfg.autosave;
-    use crate::config::AutosaveMode;
-    autosave.item(
-        CMD_AUTOSAVE_OFF,
-        tr(T::MenuAutosaveOff),
-        a.mode == AutosaveMode::Off,
-        true,
-    );
-    autosave.item(
-        CMD_AUTOSAVE_INTERVAL,
-        &trf(
-            T::MenuAutosaveInterval,
-            &[&crate::config::format_interval(a.interval_ms)],
-        ),
-        a.mode == AutosaveMode::Interval,
-        true,
-    );
-    autosave.item(
-        CMD_AUTOSAVE_PER_PRESS,
-        tr(T::MenuAutosavePerPress),
-        a.mode == AutosaveMode::PerPress,
-        true,
-    );
-    if a.mode == AutosaveMode::PerPress {
-        autosave.item(0, tr(T::MenuAutosavePerPressNote), false, false);
-    }
-    menu.submenu(tr(T::MenuAutosave), autosave);
-
-    use crate::startup::State;
-    let autostart = match s.autostart {
-        State::DisabledByWindows => {
-            format!(
-                "{} — {}",
-                tr(T::MenuAutostart),
-                tr(T::MenuAutostartDisabled)
-            )
-        }
-        State::On { other_exe: Some(p) } => format!(
-            "{} — {}",
-            tr(T::MenuAutostart),
-            trf(T::MenuAutostartOther, &[&p.display()])
-        ),
-        _ => tr(T::MenuAutostart).to_owned(),
-    };
-    menu.item(CMD_AUTOSTART, &autostart, s.autostart.is_on(), true);
-    // Minimizar y Cerrar ocultan la ventana (predeterminado). Mientras está activo, las opciones
-    // de «Botones de la ventana» no se aplican y aparecen deshabilitadas.
-    let always_hide = s.settings.always_hide;
-    menu.item(CMD_ALWAYS_HIDE, tr(T::MenuAlwaysHide), always_hide, true);
-
-    // Botones Minimizar y Cerrar de la ventana (preferencia global).
-    use crate::settings::{CloseAction, MinimizeAction};
-    let buttons = PopupMenu::new();
-    buttons.item(0, tr(T::MenuMinimizeHeader), false, false);
-    for (i, action) in MinimizeAction::ALL.into_iter().enumerate() {
-        let text = match action {
-            MinimizeAction::Minimize => tr(T::MenuMinimizeNormal),
-            MinimizeAction::Hide => tr(T::MenuMinimizeHide),
-            MinimizeAction::Ask => tr(T::MenuAskEachTime),
-        };
-        buttons.item(
-            CMD_MINIMIZE_BASE + i as u32,
-            text,
-            s.settings.minimize == action,
-            !always_hide,
-        );
-    }
-    buttons.separator();
-    buttons.item(0, tr(T::MenuCloseHeader), false, false);
-    for (i, action) in CloseAction::ALL.into_iter().enumerate() {
-        let text = match action {
-            CloseAction::Exit => tr(T::MenuCloseExit),
-            CloseAction::Hide => tr(T::MenuCloseHide),
-            CloseAction::Ask => tr(T::MenuAskEachTime),
-        };
-        buttons.item(
-            CMD_CLOSE_BASE + i as u32,
-            text,
-            s.settings.close == action,
-            !always_hide,
-        );
-    }
-    menu.submenu(tr(T::MenuWindowButtons), buttons);
-
-    // Idioma: el rótulo es bilingüe para encontrarlo sea cual sea el idioma activo.
-    let language = PopupMenu::new();
-    for (i, lang) in Lang::ALL.iter().enumerate() {
-        language.item(
-            CMD_LANG_BASE + i as u32,
-            lang.native_name(),
-            *lang == i18n::lang(),
-            true,
-        );
-    }
-    menu.submenu("Language / Idioma", language);
-    menu.separator();
-    menu.item(CMD_RESET_CONFIG, tr(T::MenuResetConfig), false, true);
+    menu.item(CMD_OPEN_SETTINGS, tr(T::MenuOpenSettings), false, true);
     menu.separator();
     menu.item(CMD_EXIT, tr(T::MenuExit), false, true);
     menu

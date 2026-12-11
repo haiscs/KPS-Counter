@@ -21,6 +21,7 @@
 //! - `arrange`: organizar entradas y pestañas (geometría, arrastrar y soltar).
 //! - `profile`: perfil activo y guardado (normal y por pulsación), cambio de perfil.
 //! - `view`: pintado, estilos de ventana, visibilidad y funciones en tiempo de ejecución.
+//! - `settings`: ventana «Open Settings» (todas las preferencias, aplicadas al momento).
 //! - `render`, `menu`, `selector`, `prompt`, `interval`, `tray`: dibujo GDI, construcción de
 //!   menús, selector de perfiles, cuadros de texto, diálogo de intervalo e icono de la bandeja.
 
@@ -32,6 +33,7 @@ mod profile;
 mod prompt;
 mod render;
 mod selector;
+mod settings;
 mod tray;
 mod view;
 mod window;

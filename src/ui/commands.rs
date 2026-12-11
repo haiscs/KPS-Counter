@@ -98,6 +98,7 @@ pub(super) fn dispatch(hwnd: HWND, cmd: u32) {
         }
         CMD_BG_COLOR | CMD_TEXT_COLOR | CMD_ACCENT_COLOR => pick_color(hwnd, cmd),
         CMD_SWITCH_PRESET => switch_preset(hwnd),
+        CMD_OPEN_SETTINGS => settings::open(hwnd),
         CMD_NEW_INSTANCE => {
             let notice = with_app(|app| app.open_new_instance()).flatten();
             notify(hwnd, notice);
@@ -373,7 +374,6 @@ impl App {
             .iter()
             .map(|&k| win::input_description(k))
             .collect();
-        let precision_info = self.precision_info();
         menu::build(&MenuState {
             config: &self.config,
             labels: &all_descriptions,
@@ -386,9 +386,6 @@ impl App {
             hotkey_ok: self.hotkey_ok,
             preset_name: &self.active.name,
             memory_summary: &summary,
-            autostart: &crate::startup::state(),
-            precision_info: &precision_info,
-            settings: crate::settings::load(&self.settings_path),
         })
     }
 

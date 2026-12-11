@@ -10,7 +10,7 @@
 //! - [`ui`]: interfaz gráfica Win32/GDI (overlay).
 
 pub use kps_core::{
-    config, engine, filter, i18n, keys, layout, mouse, preset, settings, stats, tabs,
+    color, config, engine, filter, i18n, keys, layout, mouse, preset, settings, stats, tabs,
 };
 
 #[cfg(windows)]
