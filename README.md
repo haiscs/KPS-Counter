@@ -1,41 +1,163 @@
-# KPS Counter
+<p align="center">
+  <img src="icon/KPS-Icon.png" width="128" alt="KPS Counter icon">
+</p>
 
-**Español** · [English](README.en.md)
+<h1 align="center">⌨️ KPS Counter</h1>
 
-Contador de **pulsaciones por segundo (KPS)** para Windows 10/11 x64, pensado para osu!,
-osu!mania y juegos de ritmo. Un único `KPS-Counter.exe` de ~1,3 MB, portátil, sin instalación,
-escrito en Rust sobre la API Win32 (Raw Input + GDI).
+<p align="center">
+  A keys-per-second counter for osu!mania and rhythm games. One small <code>.exe</code>, no setup.
+</p>
 
-Creado por **Hailey_SS** ([@haiscs](https://github.com/haiscs)). Licencia MIT.
+<p align="center">
+  <b>English</b> • <a href="README.es.md">Español</a>
+</p>
 
-## Descarga
+<p align="center">
+  <img src="docs/screenshots/main-en.png" width="620" alt="KPS Counter counting a 4K stream at 14.81 KPS">
+</p>
 
-Descarga `KPS-Counter.exe` desde [Releases](https://github.com/haiscs/KPS-Counter/releases) y
-ejecútalo desde cualquier carpeta. Los perfiles se guardan en `presets\` junto al `.exe`. No
-necesita permisos de administrador, Rust ni el Visual C++ Redistributable.
+KPS Counter shows how fast you're pressing your keys, live, while you play.
 
-## Funciones
+It counts every key (and mouse button) you tell it to watch, shows your current KPS, your record
+and your total presses, and remembers all of it between sessions.
 
-- KPS total y por tecla con **ventana deslizante exacta de 1 s**, récords y totales; decimales
-  opcionales recalculados a 1000 Hz.
-- Captura global con **Raw Input** (cuenta con el juego en primer plano), sin hooks ni inyección;
-  ignora la auto-repetición de Windows.
-- **Teclado y ratón**: cualquier tecla, botones MB1–MB5 y la rueda.
-- **Perfiles JSON** con memoria histórica propia, guardado atómico y recuperación ante fallos.
-- **Cuadrícula con posiciones fijas** (arrastrar y soltar, huecos respetados), **pestañas** y
-  **varias instancias** a la vez.
-- Overlay siempre visible, sin bordes, fondo transparente, opacidad, click-through, colores y
-  atajo global `Ctrl+Shift+K` para ocultar/mostrar.
-- Inicio con Windows en modo oculto, autoguardado configurable, interfaz en inglés o español.
-- Sin red ni telemetría: no es un keylogger (solo cuenta las entradas que eliges).
+It's a single `KPS-Counter.exe` for Windows. You don't install anything: download it, open it,
+pick your keys and play.
 
-Uso, menús, formato de los perfiles, arquitectura y limitaciones: **[manual completo](docs/MANUAL.md)**.
+> [!NOTE]
+> KPS Counter needs **Windows 10 or 11, 64-bit**. It doesn't run on Windows 7/8 or on 32-bit
+> systems.
 
-## Compilar
+---
 
-Requisitos: Windows 10/11 x64, [Rust](https://rustup.rs) estable (1.77 o posterior) con el
-toolchain `stable-x86_64-pc-windows-msvc` y **Visual Studio Build Tools 2022** con la carga de
-trabajo *Desarrollo para el escritorio con C++*.
+## What it does
+
+- 🎯 counts keys per second with an **exact 1-second window**, not a rough average
+- 🔢 shows your current KPS with up to 3 decimals, recalculated 1000 times per second
+- 🏆 keeps your record and your total presses, overall and per key
+- 🖱️ counts mouse buttons (MB1–MB5) and the scroll wheel too
+- 🎮 keeps counting while the game is focused, without hooks or injecting anything into it
+- 🔁 ignores Windows key auto-repeat, so holding a key counts once
+- 🧩 lets you arrange the keys in a grid that looks like your actual layout
+- 🗂️ supports tabs and several windows at once, each with its own profile
+- 🪟 can sit on top of the game: borderless, transparent background, click-through
+- 💾 saves everything in profiles next to the `.exe`, so you can take it anywhere on a USB stick
+- 🌐 English and Spanish interface
+
+---
+
+## 🚀 Getting started
+
+### 1. Download it
+
+⬇️ **[Download the latest KPS-Counter.exe](https://github.com/haiscs/KPS-Counter/releases/latest)**
+
+No Rust, no Visual C++ Redistributable, no administrator rights.
+
+### 2. Put it somewhere
+
+Make a folder for it and put the `.exe` inside. Your profiles will be saved in a `presets`
+folder right next to it.
+
+### 3. Open it
+
+Double-click `KPS-Counter.exe`.
+
+The `.exe` isn't signed, so Windows SmartScreen may warn you the first time. Click
+**More info** and then **Run anyway**.
+
+### 4. Pick a profile
+
+Every time it starts you get to choose: make a new profile, reopen the last one, or pick any
+profile from the list.
+
+<p align="center">
+  <img src="docs/screenshots/selector-en.png" width="560" alt="Profile selector">
+</p>
+
+### 5. Add your keys
+
+Right-click the window → **Entries** → **Add key…** and press the key you play with. Repeat for
+each key. Mouse buttons and the scroll wheel are in the same menu.
+
+That's it. Start playing and watch the number go up.
+
+---
+
+## 🧩 Your layout, your way
+
+<p align="center">
+  <img src="docs/screenshots/grid-tabs-en.png" width="620" alt="7K layout with a gap, number pad keys and tabs">
+</p>
+
+Right-click → **Layout** → **Arrange by dragging**, then drag the keys wherever you want them.
+
+- every key keeps its own row and column, and **gaps stay where you leave them**
+- dropping a key on another one swaps them; nothing else moves
+- while arranging, right-click an empty cell to add a key exactly there
+- use rows or columns, and split your keys across **tabs** (for example *Keys* and *Mouse*)
+
+---
+
+## 📊 Stats and profiles
+
+Each profile remembers its own history: total presses per key, your KPS record (with date),
+sessions and time played. You can show the **record and total** or just the **current session**.
+
+Profiles are plain JSON files in `presets\config\`. They're saved safely (a temporary file and a
+backup first), so a crash or a power cut won't wipe your stats.
+
+You can run **several instances** at once, each with its own profile, and they all count at the
+same time.
+
+---
+
+## 🪟 Overlay options
+
+- always on top, borderless, transparent background, opacity and your own colors
+- click-through, so the window never steals your clicks
+- global shortcut **`Ctrl+Shift+K`** to hide or show it
+- start with Windows hidden in the tray, ready when you open the game
+- **Always hide** (on by default): the minimize and close buttons just hide the window, so you
+  don't close it by accident; use **Exit** in the menu to really close it
+
+<p align="center">
+  <img src="docs/screenshots/menu-en.png" width="300" alt="Right-click menu">
+</p>
+
+---
+
+## 🔒 Is it a keylogger?
+
+No.
+
+- It only counts the keys you add. Every other key is thrown away immediately and never stored.
+- It never saves what you typed or in which order, only **counts**: totals per key, records and
+  session times.
+- From the mouse it only reads the buttons and the wheel, never where the cursor is.
+- No internet connection, no telemetry, no services, no drivers. It always shows a window or a
+  tray icon, and it's a normal process in Task Manager.
+
+---
+
+## ⚠️ Things to know
+
+- **Games running as administrator:** Windows doesn't pass their input to normal programs. Run
+  KPS Counter as administrator too, or it won't count while that game is focused.
+- **Exclusive fullscreen:** the window can't be drawn on top of a game in exclusive fullscreen
+  (it still counts). Use borderless/windowed mode (osu! has it), a second monitor or OBS.
+- **Mouse buttons 6 and up:** Windows only reports buttons 1–5. Extra buttons work if your mouse
+  software maps them to a key.
+
+The [full manual](docs/MANUAL.md) (in Spanish) covers everything in detail: every menu option, the
+profile format, the architecture, tests and measurements.
+
+---
+
+## 🧑‍💻 Building from source
+
+You need Windows 10/11 x64, [Rust](https://rustup.rs) (stable, 1.77 or later) and
+**Visual Studio Build Tools 2022** with the *Desktop development with C++* workload.
 
 ```powershell
 winget install Rustlang.Rustup
@@ -46,49 +168,24 @@ winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait
 ```
 
 ```powershell
+git clone https://github.com/haiscs/KPS-Counter.git
+cd KPS-Counter
 cargo build --release --target x86_64-pc-windows-msvc
 ```
 
-El ejecutable queda en `target\x86_64-pc-windows-msvc\release\KPS-Counter.exe`.
+The `.exe` ends up in `target\x86_64-pc-windows-msvc\release\KPS-Counter.exe`.
 
-Pruebas y comprobaciones:
+To run the tests:
 
 ```powershell
 cargo test --release --target x86_64-pc-windows-msvc
 ```
 
-```powershell
-cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings
-```
+---
 
-```powershell
-cargo fmt --check
-```
+## 📜 License
 
-Las pruebas con Raw Input real están marcadas `#[ignore]` porque inyectan teclas (F22–F24) y
-necesitan un escritorio interactivo; se ejecutan añadiendo `-- --include-ignored`.
+KPS Counter is released under the [MIT License](LICENSE).
 
-## Estructura
-
-```
-├── Cargo.toml, Cargo.lock   Manifiesto y versiones exactas de las dependencias
-├── build.rs                 Incrusta el manifiesto, el icono y la información de versión
-├── .cargo/config.toml       Enlace estático del CRT (+crt-static)
-├── .github/workflows/       Integración continua (formato, clippy, pruebas, compilación)
-├── res/                     Manifiesto de Windows
-├── icon/                    KPS-Icon.ico (incrustado) y KPS-Icon.png (original 512×512)
-├── src/                     Código fuente (lógica sin Win32 + captura, ventana y dibujo)
-├── tests/                   Pruebas de integración (flujo, Raw Input real, varias instancias)
-├── examples/                Generador de carga para mediciones
-└── docs/MANUAL.md           Manual completo
-```
-
-## Autoría
-
-- **Autora y creadora:** Hailey_SS — [@haiscs](https://github.com/haiscs).
-- **Colaborador:** Claude (asistente de IA de Anthropic), en la implementación, las pruebas y la
-  documentación bajo la dirección de Hailey_SS.
-
-Las dependencias (`windows-sys` de Microsoft y `serde_json`, ambas MIT OR Apache-2.0) y Rust
-conservan su autoría y licencias propias. Licencia del proyecto: [MIT](LICENSE),
-Copyright (c) 2026 Hailey_SS.
+Made by **Hailey_SS** ([@haiscs](https://github.com/haiscs)), with Claude (Anthropic's AI
+assistant) helping on the code, tests and docs.
