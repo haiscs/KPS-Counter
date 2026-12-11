@@ -4,7 +4,7 @@
 members = ["kps-core"]
 
 [workspace.package]
-version = "1.1.0"
+version = "1.1.1"
 authors = ["Hailey_SS"]
 edition = "2021"
 rust-version = "1.77"

@@ -27,8 +27,10 @@ jobs:
       - name: Pruebas
         run: cargo test --workspace --release --target x86_64-pc-windows-msvc
 
+      # Igual que el .exe publicado: sin rutas locales incrustadas (el script lo comprueba).
       - name: Compilar
-        run: cargo build --release --target x86_64-pc-windows-msvc
+        shell: pwsh
+        run: ./scripts/build-release.ps1
 
       - name: Verificar binario PE x64
         shell: pwsh

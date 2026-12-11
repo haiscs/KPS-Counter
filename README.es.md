@@ -72,7 +72,7 @@ Cada vez que se abre puedes elegir: crear un perfil nuevo, volver a abrir el úl
 cualquiera de la lista.
 
 <p align="center">
-  <img src="docs/screenshots/selector-es.png" width="560" alt="Selector de perfiles">
+  <img src="docs/screenshots/selector-es.png" width="520" alt="Selector de perfiles">
 </p>
 
 ### 5. Añade tus teclas

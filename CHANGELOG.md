@@ -2,6 +2,16 @@
 
 All notable changes to KPS Counter. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.1.1] — 2026-12-11
+
+### Changed
+
+- The profile selector is more compact: 520 × 422 instead of 640 × 560 (at 100 % display
+  scaling), with the same contents. It no longer shows the location of the profiles folder;
+  *Open folder* opens it.
+- Published executables are built with `scripts/build-release.ps1`, which keeps the paths of
+  the computer that built them out of the `.exe` and checks the result. CI builds the same way.
+
 ## [1.1.0] — 2026-12-11
 
 ### Changed
@@ -60,5 +70,6 @@ First public release.
 - Overlay: always on top, borderless, transparent, click-through; hide/show shortcut.
 - Start with Windows (hidden), configurable autosave, English and Spanish.
 
+[1.1.1]: https://github.com/haiscs/KPS-Counter/releases/tag/1.1.1
 [1.1.0]: https://github.com/haiscs/KPS-Counter/releases/tag/1.1.0
 [1.0.0]: https://github.com/haiscs/KPS-Counter/releases/tag/1.0.0

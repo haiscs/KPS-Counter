@@ -276,7 +276,7 @@ catalog! {
     SelRecovered => " (recovered)", " (recuperado)";
     SelOpenHere => " (open here)", " (abierto aquí)";
     SelInUse => " (in use — unavailable)", " (en uso — no disponible)";
-    SelLatestButton => "Open “{0}”   ·   last used {1}   ·   {2} presses", "Abrir «{0}»   ·   último uso {1}   ·   {2} pulsaciones";
+    SelLatestButton => "Open “{0}”  ·  last used {1}  ·  {2} presses", "Abrir «{0}»  ·  último uso {1}  ·  {2} pulsaciones";
     SelLatestInUse => "“{0}” is open in another instance (unavailable)", "«{0}» está abierto en otra instancia (no disponible)";
     SelNoLatest => "No configuration has been used yet", "Todavía no se ha utilizado ninguna configuración";
     SelCount => "{0} of {1} profiles", "{0} de {1} presets";

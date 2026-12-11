@@ -76,6 +76,7 @@ src/
 
 build.rs             Embeds the manifest, icon and version info
 examples/stress_input.rs   Input generator for load measurements
+scripts/build-release.ps1  Builds the published .exe without local paths
 ```
 
 ## Threads and data flow
@@ -239,6 +240,15 @@ cargo build --release --target x86_64-pc-windows-msvc
 
 The executable ends up in `target\x86_64-pc-windows-msvc\release\KPS-Counter.exe`.
 
+Published executables are built with `scripts/build-release.ps1` instead. It runs the same
+build with `--remap-path-prefix`, so the source paths Rust keeps for some internal messages of
+the dependencies don't include the user's folder, Cargo's folder or the project's folder, and
+then checks that the `.exe` contains none of them and links the CRT statically.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
+```
+
 - `.cargo/config.toml` links the CRT statically (`+crt-static`), so the target machine **doesn't
   need** the Visual C++ Redistributable or Rust; it only uses system DLLs.
 - `build.rs` uses no crates: it passes `/MANIFEST:EMBED` to the linker and generates a `.res`
@@ -250,8 +260,8 @@ The executable ends up in `target\x86_64-pc-windows-msvc\release\KPS-Counter.exe
   kept: a failure on the capture thread shows "Capture inactive" instead of closing the app, and
   an internal error on the save thread is reported without stopping it.
 - GitHub Actions (`.github/workflows/build.yml`) checks formatting and clippy, runs the whole
-  workspace's tests in release mode, builds and publishes the `.exe` as an artifact on every
-  push; a second job builds and tests `kps-core` on Linux.
+  workspace's tests in release mode, builds the `.exe` with `scripts/build-release.ps1` and
+  publishes it as an artifact on every push; a second job builds and tests `kps-core` on Linux.
 
 ## Dependencies
 

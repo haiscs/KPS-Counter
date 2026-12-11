@@ -72,7 +72,7 @@ Every time it starts you get to choose: make a new profile, reopen the last one,
 profile from the list.
 
 <p align="center">
-  <img src="docs/screenshots/selector-en.png" width="560" alt="Profile selector">
+  <img src="docs/screenshots/selector-en.png" width="520" alt="Profile selector">
 </p>
 
 ### 5. Add your keys

@@ -52,14 +52,16 @@ const ID_OPEN: usize = 106;
 const ID_FOLDER: usize = 107;
 const TIMER_REFRESH: usize = 1;
 const ID_INFO: usize = 108;
-/// Estilos de STATIC (winuser.h): recorte con «…», recorte de rutas y aviso de clic.
+/// Estilos de STATIC (winuser.h): recorte con «…» y aviso de clic.
 const SS_ENDELLIPSIS: u32 = 0x4000;
-const SS_PATHELLIPSIS: u32 = 0x8000;
 const SS_NOTIFY: u32 = 0x0100;
 const STN_CLICKED: u32 = 0;
 /// Cada cuánto se vuelve a leer la carpeta para detectar presets nuevos o modificados (solo se
 /// releen los archivos cuya fecha o tamaño cambió).
 const REFRESH_MS: u32 = 1500;
+/// Tamaño del área de cliente a 96 ppp (se escala con la configuración de pantalla).
+const WIDTH: i32 = 520;
+const HEIGHT: i32 = 422;
 
 /// Preset elegido: ruta del archivo y contenido ya validado.
 pub struct Selection {
@@ -204,7 +206,7 @@ fn create_window(owner: HWND, dir: &Path, current: Option<&Path>) -> Option<HWND
         }
         let dpi = GetDpiForSystem().max(96) as i32;
         let s = |v: i32| v * dpi / 96;
-        let (cw, ch) = (s(640), s(560));
+        let (cw, ch) = (s(WIDTH), s(HEIGHT));
         let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
         let mut r = RECT {
             left: 0,
@@ -255,7 +257,7 @@ fn create_window(owner: HWND, dir: &Path, current: Option<&Path>) -> Option<HWND
             )
         };
         let body = font(12, FW_NORMAL);
-        let heading = font(17, FW_SEMIBOLD);
+        let heading = font(15, FW_SEMIBOLD);
         let child = |class: &str,
                      text: &str,
                      style: u32,
@@ -286,41 +288,39 @@ fn create_window(owner: HWND, dir: &Path, current: Option<&Path>) -> Option<HWND
         let edit = ES_AUTOHSCROLL as u32 | tab;
         let group = BS_GROUPBOX as u32;
         let button = BS_PUSHBUTTON as u32 | tab;
-        let (m, w) = (16, 640);
+        // Medidas en píxeles a 96 ppp: margen exterior, margen dentro de cada grupo y ancho útil.
+        let (m, p) = (12, 10);
+        let (gw, x0) = (WIDTH - 2 * m, m + p);
+        let iw = gw - 2 * p;
+        let label = 54; // «Nombre:» / «Buscar:»
+        let (create_w, open_w, folder_w) = (120, 120, 112);
 
         child(
             "STATIC",
             tr(T::SelHeading),
             0,
             0,
-            (m, 12, w - 2 * m, 28),
+            (m, 8, gw, 24),
             0,
             heading,
         );
+        // A · New Config
         child(
             "BUTTON",
             tr(T::SelGroupNew),
             group,
             0,
-            (m, 46, w - 2 * m, 66),
+            (m, 36, gw, 58),
             0,
             body,
         );
-        child(
-            "STATIC",
-            tr(T::SelName),
-            0,
-            0,
-            (m + 12, 76, 60, 22),
-            0,
-            body,
-        );
+        child("STATIC", tr(T::SelName), 0, 0, (x0, 61, label, 20), 0, body);
         let name = child(
             "EDIT",
             "",
             edit,
             WS_EX_CLIENTEDGE,
-            (m + 76, 72, 382, 26),
+            (x0 + label + 2, 58, iw - label - 2 - 8 - create_w, 24),
             ID_NAME,
             body,
         );
@@ -329,36 +329,28 @@ fn create_window(owner: HWND, dir: &Path, current: Option<&Path>) -> Option<HWND
             tr(T::SelCreate),
             button,
             0,
-            (w - m - 12 - 140, 71, 140, 28),
+            (x0 + iw - create_w, 57, create_w, 26),
             ID_CREATE,
             body,
         );
-
+        // B · Latest Config
         child(
             "BUTTON",
             tr(T::SelGroupLatest),
             group,
             0,
-            (m, 122, w - 2 * m, 66),
+            (m, 100, gw, 58),
             0,
             body,
         );
-        let latest = child(
-            "BUTTON",
-            "",
-            button,
-            0,
-            (m + 12, 146, w - 2 * m - 24, 30),
-            ID_LATEST,
-            body,
-        );
-
+        let latest = child("BUTTON", "", button, 0, (x0, 122, iw, 26), ID_LATEST, body);
+        // C · Custom Config
         child(
             "BUTTON",
             tr(T::SelGroupCustom),
             group,
             0,
-            (m, 198, w - 2 * m, 346),
+            (m, 164, gw, 248),
             0,
             body,
         );
@@ -367,7 +359,7 @@ fn create_window(owner: HWND, dir: &Path, current: Option<&Path>) -> Option<HWND
             tr(T::SelSearch),
             0,
             0,
-            (m + 12, 228, 60, 22),
+            (x0, 189, label, 20),
             0,
             body,
         );
@@ -376,7 +368,7 @@ fn create_window(owner: HWND, dir: &Path, current: Option<&Path>) -> Option<HWND
             "",
             edit,
             WS_EX_CLIENTEDGE,
-            (m + 76, 224, w - 2 * m - 88, 26),
+            (x0 + label + 2, 186, iw - label - 2, 24),
             ID_SEARCH,
             body,
         );
@@ -386,27 +378,19 @@ fn create_window(owner: HWND, dir: &Path, current: Option<&Path>) -> Option<HWND
             "",
             list_style,
             WS_EX_CLIENTEDGE,
-            (m + 12, 258, w - 2 * m - 24, 222),
+            (x0, 218, iw, 150),
             ID_LIST,
             body,
         );
-        // Recuento (clic: detalle de los archivos ignorados) y ruta de la carpeta.
+        // Recuento (clic: detalle de los archivos ignorados). La carpeta se abre con su botón;
+        // su ruta no se muestra.
         let info = child(
             "STATIC",
             "",
             SS_ENDELLIPSIS | SS_NOTIFY,
             0,
-            (m + 12, 488, w - 2 * m - 24 - 310, 20),
+            (x0, 380, iw - open_w - folder_w - 16, 20),
             ID_INFO,
-            body,
-        );
-        child(
-            "STATIC",
-            &dir.display().to_string(),
-            SS_PATHELLIPSIS,
-            0,
-            (m + 12, 508, w - 2 * m - 24 - 310, 20),
-            0,
             body,
         );
         child(
@@ -414,7 +398,7 @@ fn create_window(owner: HWND, dir: &Path, current: Option<&Path>) -> Option<HWND
             tr(T::SelOpenFolder),
             button,
             0,
-            (w - m - 12 - 300, 492, 140, 28),
+            (x0 + iw - open_w - 8 - folder_w, 376, folder_w, 26),
             ID_FOLDER,
             body,
         );
@@ -423,7 +407,7 @@ fn create_window(owner: HWND, dir: &Path, current: Option<&Path>) -> Option<HWND
             tr(T::SelOpenSelected),
             button,
             0,
-            (w - m - 12 - 150, 492, 150, 28),
+            (x0 + iw - open_w, 376, open_w, 26),
             ID_OPEN,
             body,
         );
@@ -438,11 +422,11 @@ fn create_window(owner: HWND, dir: &Path, current: Option<&Path>) -> Option<HWND
         let ext = LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER;
         SendMessageW(list, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, ext as isize);
         let columns: [(&str, i32, i32); 5] = [
-            (tr(T::SelColName), 205, LVCFMT_LEFT),
-            (tr(T::SelColPresses), 98, LVCFMT_RIGHT),
-            (tr(T::SelColRecord), 82, LVCFMT_RIGHT),
-            (tr(T::SelColEntries), 60, LVCFMT_RIGHT),
-            (tr(T::SelColLastUsed), 118, LVCFMT_LEFT),
+            (tr(T::SelColName), 138, LVCFMT_LEFT),
+            (tr(T::SelColPresses), 76, LVCFMT_RIGHT),
+            (tr(T::SelColRecord), 74, LVCFMT_RIGHT),
+            (tr(T::SelColEntries), 58, LVCFMT_RIGHT),
+            (tr(T::SelColLastUsed), 104, LVCFMT_LEFT),
         ];
         for (i, (text, cx, fmt)) in columns.iter().enumerate() {
             let mut t = wide(text);
