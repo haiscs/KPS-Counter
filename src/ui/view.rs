@@ -98,6 +98,8 @@ impl App {
             format_kps(value, self.config.kps_display.decimals)
         });
         let cells = self.fx.cell_frames();
+        // Mientras se estira una entrada se dibuja con el tamaño provisional.
+        let spans = self.display_spans();
         let view = View {
             kps_text: kps_text.as_deref(),
             snapshot: &snapshot,
@@ -107,6 +109,7 @@ impl App {
             keys: &self.view_keys,
             lines: &self.view_lines,
             cols: &self.view_cols,
+            spans: &spans,
             tabs: &self.tab_names,
             active_tab: self.config.active_tab,
             tab_drag: self.tab_drag_view(),
@@ -158,6 +161,7 @@ impl App {
     pub(super) fn refresh_labels(&mut self) {
         let (keys, lines) = self.config.view(self.config.active_tab);
         self.view_cols = self.config.view_cols(self.config.active_tab);
+        self.view_spans = self.config.view_spans(self.config.active_tab);
         self.view_keys = keys;
         self.view_lines = lines;
         self.tab_names = if self.config.tabs.len() >= 2 {

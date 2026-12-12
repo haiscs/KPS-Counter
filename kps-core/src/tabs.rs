@@ -16,7 +16,7 @@
 use crate::config::{default_tab_name, Config, TabDef};
 use crate::engine::MAX_KEYS;
 use crate::keys::KeyId;
-use crate::layout;
+use crate::layout::{self, Span};
 use std::ops::Range;
 
 /// Máximo de pestañas por instancia.
@@ -82,11 +82,67 @@ impl Config {
             }
         }
         let wanted: Vec<Option<usize>> = keys.iter().map(|&k| self.column_of(k)).collect();
-        let (keys, cols, moved) = layout::fit(&keys, &lines, &wanted);
-        self.columns = keys.iter().copied().zip(cols).collect();
+        let spans: Vec<Span> = keys.iter().map(|&k| self.span_of(k)).collect();
+        let (keys, cols, moved) = layout::fit(&keys, &lines, &wanted, &spans);
+        self.columns = keys.iter().copied().zip(cols.iter().copied()).collect();
         self.keys = keys;
         self.lines = lines;
+        // Altos sin solapes con las líneas siguientes, pestaña por pestaña (cada una es una
+        // cuadrícula aparte).
+        let mut new_spans = Vec::new();
+        let (mut key_at, mut line_at) = (0, 0);
+        for tab in &self.tabs {
+            let sizes = &self.lines
+                [line_at.min(self.lines.len())..(line_at + tab.lines).min(self.lines.len())];
+            let n: usize = sizes.iter().sum();
+            let keys = &self.keys[key_at..key_at + n];
+            let wanted: Vec<Span> = keys.iter().map(|&k| self.span_of(k)).collect();
+            let capped = layout::cap_heights(sizes, &cols[key_at..key_at + n], &wanted);
+            new_spans.extend(
+                keys.iter()
+                    .copied()
+                    .zip(capped)
+                    .filter(|(_, s)| !s.is_default()),
+            );
+            key_at += n;
+            line_at += tab.lines;
+        }
+        self.spans = new_spans;
         moved
+    }
+
+    /// Tamaño de una entrada (una casilla si no está estirada).
+    pub fn span_of(&self, key: KeyId) -> Span {
+        self.spans
+            .iter()
+            .find(|&&(k, _)| k == key)
+            .map_or_else(Span::default, |&(_, s)| s.clamped())
+    }
+
+    /// Tamaños de las entradas de la pestaña `t`, en el orden de [`Config::view`].
+    pub fn view_spans(&self, t: usize) -> Vec<Span> {
+        self.view(t).0.iter().map(|&k| self.span_of(k)).collect()
+    }
+
+    /// Estira (o encoge) una entrada de la pestaña `t`. `false` si se solaparía con otra o no
+    /// cambia nada.
+    pub fn set_span(&mut self, t: usize, key: KeyId, span: Span) -> bool {
+        let (keys, lines) = self.view(t);
+        let Some(i) = keys.iter().position(|&k| k == key) else {
+            return false;
+        };
+        let cols = self.view_cols(t);
+        let spans = self.view_spans(t);
+        if spans[i] == span || !layout::can_resize(&lines, &cols, &spans, i, span) {
+            return false;
+        }
+        self.spans.retain(|&(k, _)| k != key);
+        if !span.is_default() {
+            self.spans.push((key, span));
+        }
+        let blocks = self.blocks();
+        self.set_blocks(blocks);
+        true
     }
 
     /// Columna guardada de una entrada (`None` si no tiene: va tras la anterior de su línea).
@@ -101,7 +157,8 @@ impl Config {
     pub fn view_cols(&self, t: usize) -> Vec<usize> {
         let (keys, lines) = self.view(t);
         let wanted: Vec<Option<usize>> = keys.iter().map(|&k| self.column_of(k)).collect();
-        layout::fit(&keys, &lines, &wanted).1
+        let spans: Vec<Span> = keys.iter().map(|&k| self.span_of(k)).collect();
+        layout::fit(&keys, &lines, &wanted, &spans).1
     }
 
     /// Fija la columna de cada entrada de `keys` (sin aplicar todavía: lo hace `set_blocks`).
@@ -250,6 +307,7 @@ impl Config {
             return false;
         }
         self.columns.retain(|&(k, _)| k != key);
+        self.spans.retain(|&(k, _)| k != key);
         let mut blocks = self.blocks();
         match blocks[t].last_mut() {
             Some(line) => line.push(key),
@@ -270,13 +328,28 @@ impl Config {
         }
         let (_, lines) = self.view(t);
         let cols = self.view_cols(t);
-        let occupied = layout::split(&cols, &lines)
-            .get(line)
-            .is_some_and(|l| l.contains(&col));
-        if occupied || line > lines.len() || col >= layout::MAX_COLUMNS {
+        let spans = self.view_spans(t);
+        // ¿Cabe una casilla ahí sin pisar ninguna entrada (tampoco una alta de más arriba)?
+        let fits = line <= lines.len() && col + layout::UNIT <= layout::MAX_COLUMNS && {
+            let mut sizes = lines.clone();
+            let mut c = cols.clone();
+            let mut s = spans.clone();
+            let at: usize =
+                sizes.iter().take(line).sum::<usize>() + sizes.get(line).copied().unwrap_or(0);
+            match sizes.get_mut(line) {
+                Some(n) => *n += 1,
+                None => sizes.push(1),
+            }
+            c.insert(at, col);
+            s.insert(at, Span::default());
+            // `is_valid` no exige orden dentro de la línea.
+            layout::is_valid(&sizes, &c, &s)
+        };
+        if !fits {
             return self.add_input(key);
         }
         self.columns.retain(|&(k, _)| k != key);
+        self.spans.retain(|&(k, _)| k != key);
         self.columns.push((key, col));
         let mut blocks = self.blocks();
         match blocks[t].get_mut(line) {
@@ -615,7 +688,7 @@ mod tests {
         let mut c = sample();
         let (mut keys, _) = c.view(2);
         keys.reverse();
-        assert!(c.set_view(2, &keys, &[1, 2], &[0, 0, 1]));
+        assert!(c.set_view(2, &keys, &[1, 2], &[0, 0, 4]));
         assert_eq!(c.view(2), (keys.clone(), vec![1, 2]));
         assert_eq!(c.tabs[2].lines, 2);
         assert!(
@@ -629,7 +702,7 @@ mod tests {
     fn with_gap() -> Config {
         let mut c = sample();
         let (keys, lines) = c.view(0); // [Z X] [C V]
-        assert!(c.set_view(0, &keys, &lines, &[0, 1, 0, 4]));
+        assert!(c.set_view(0, &keys, &lines, &[0, 4, 0, 16]));
         c
     }
 
@@ -638,23 +711,23 @@ mod tests {
         let mut c = with_gap();
         assert_eq!(
             c.view_cols(0),
-            vec![0, 1, 0, 4],
-            "V en la columna 4, con hueco"
+            vec![0, 4, 0, 16],
+            "V en la columna 4 (16 cuartos), con hueco"
         );
         // Añadir: la nueva va tras la última de la línea; ninguna otra se mueve.
         c.active_tab = 0;
         assert!(c.add_input(k(0x30)));
-        assert_eq!(c.view_cols(0), vec![0, 1, 0, 4, 5]);
+        assert_eq!(c.view_cols(0), vec![0, 4, 0, 16, 20]);
         // Quitar una entrada no desplaza a las demás.
         assert!(c.remove_key(k(0x2E))); // C
-        assert_eq!(c.view_cols(0), vec![0, 1, 4, 5]);
+        assert_eq!(c.view_cols(0), vec![0, 4, 16, 20]);
         // Cambiar de pestaña, renombrar y reordenar pestañas: las columnas se conservan.
         assert!(c.rename_tab(0, "osu!"));
         assert!(c.move_tab(0, 2) && c.move_tab(2, 0));
-        assert_eq!(c.view_cols(0), vec![0, 1, 4, 5]);
+        assert_eq!(c.view_cols(0), vec![0, 4, 16, 20]);
         // Normalizar (lo que ocurre al cargar) tampoco compacta.
         c.normalize();
-        assert_eq!(c.view_cols(0), vec![0, 1, 4, 5]);
+        assert_eq!(c.view_cols(0), vec![0, 4, 16, 20]);
     }
 
     #[test]
@@ -663,21 +736,60 @@ mod tests {
         c.active_tab = 0;
         let before = c.view_cols(0);
         // Celda vacía (línea 2, columna 2): la nueva va ahí.
-        assert!(c.add_input_at(k(0x30), 1, 2));
+        assert!(c.add_input_at(k(0x30), 1, 8));
         let (keys, lines) = c.view(0);
         assert_eq!(lines, vec![2, 3]);
         assert_eq!(keys[3], k(0x30));
-        assert_eq!(c.view_cols(0), vec![0, 1, 0, 2, 4]);
+        assert_eq!(c.view_cols(0), vec![0, 4, 0, 8, 16]);
         assert_eq!(&before[..3], &c.view_cols(0)[..3]);
         // Celda ocupada: se añade al final, sin desplazar a nadie.
         assert!(c.add_input_at(k(0x31), 0, 0));
-        assert_eq!(c.view_cols(0), vec![0, 1, 0, 2, 4, 5]);
+        assert_eq!(c.view_cols(0), vec![0, 4, 0, 8, 16, 20]);
         // Línea nueva al final, en la columna elegida.
-        assert!(c.add_input_at(k(0x32), 2, 3));
+        assert!(c.add_input_at(k(0x32), 2, 12));
         assert_eq!(c.view(0).1, vec![2, 4, 1]);
-        assert_eq!(*c.view_cols(0).last().unwrap(), 3);
+        assert_eq!(*c.view_cols(0).last().unwrap(), 12);
+        // A media casilla de otra (pisaría a la de la columna 2): se añade al final.
+        assert!(c.add_input_at(k(0x33), 1, 6));
+        assert_eq!(c.view(0).1, vec![2, 4, 2]);
         // Repetida en otra pestaña: no se añade.
-        assert!(!c.add_input_at(KeyId::mouse_button(1).unwrap(), 0, 5));
+        assert!(!c.add_input_at(KeyId::mouse_button(1).unwrap(), 0, 20));
+    }
+
+    #[test]
+    fn stretched_entries_keep_their_size_and_never_overlap() {
+        let mut c = with_gap(); // [Z X] [C · · · V]
+        c.active_tab = 0;
+        let z = k(0x2C);
+        let wide = Span { w: 6, h: 4 };
+        // Z no puede ensancharse sobre X (empieza en 4)…
+        assert!(!c.set_span(0, z, wide));
+        // …pero X sí, y luego también hacia abajo sobre el hueco (C está en 0).
+        let x = k(0x2D);
+        assert!(c.set_span(0, x, wide));
+        assert_eq!(c.span_of(x), wide);
+        assert!(c.set_span(0, x, Span { w: 6, h: 8 }));
+        assert!(!c.set_span(0, x, Span { w: 6, h: 8 }), "sin cambios");
+        // Al quitar la línea de abajo, X conserva el alto (no hay nadie debajo).
+        assert!(c.remove_key(k(0x2E)) && c.remove_key(k(0x2F)));
+        assert_eq!(c.view(0).1, vec![2]);
+        assert_eq!(c.span_of(x), Span { w: 6, h: 8 });
+        // Al lado de X, en la línea de abajo, sí se puede añadir; justo debajo de X no (va al
+        // final de la última línea, como «Añadir»).
+        assert!(c.add_input_at(k(0x31), 1, 12));
+        assert!(c.add_input_at(k(0x32), 1, 4));
+        let (keys, lines) = c.view(0);
+        assert_eq!(lines, vec![2, 2]);
+        assert_eq!(keys[3], k(0x32));
+        assert_eq!(c.view_cols(0), vec![0, 4, 12, 16]);
+        assert!(crate::layout::is_valid(
+            &lines,
+            &c.view_cols(0),
+            &c.view_spans(0)
+        ));
+        // Volver al tamaño normal lo quita de la lista.
+        assert!(c.set_span(0, x, Span::default()));
+        assert!(c.spans.iter().all(|&(k, _)| k != x));
     }
 
     #[test]
@@ -685,7 +797,7 @@ mod tests {
         let mut c = with_gap();
         let v = k(0x2F); // V, en la columna 4
         assert!(c.move_key_to_tab(v, 2)); // pestaña ASD (columnas 0, 1, 2)
-        assert_eq!(c.view_cols(2), vec![0, 1, 2, 3]);
+        assert_eq!(c.view_cols(2), vec![0, 4, 8, 12]);
     }
 
     #[test]

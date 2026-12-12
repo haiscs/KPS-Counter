@@ -74,7 +74,7 @@ use crate::i18n::{tr, trf, T};
 use std::fmt;
 
 /// Versión actual del esquema JSON.
-pub const SCHEMA_VERSION: u64 = 4;
+pub const SCHEMA_VERSION: u64 = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preset {

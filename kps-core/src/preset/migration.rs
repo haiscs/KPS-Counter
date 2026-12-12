@@ -6,16 +6,30 @@ use crate::i18n::{tr, trf, T};
 use serde_json::{Map, Value};
 use std::path::Path;
 
-/// Migraciones entre versiones del esquema. Los esquemas 2, 3 y 4 solo añaden campos (el 4: `configuration.features` y `memory.taps`) (y el 2 cambia
-/// el formato de los identificadores); el lector acepta todos los formatos (`configuration.keys`
-/// y `memory.per_key[].key` del esquema 1; entradas sin `tab` del esquema 2), así que el documento
-/// no necesita transformarse.
+/// Migraciones entre versiones del esquema. Los esquemas 2, 3 y 4 solo añaden campos (el 4:
+/// `configuration.features` y `memory.taps`; el 2 cambia además el formato de los
+/// identificadores) y el lector acepta todos los formatos (`configuration.keys` y
+/// `memory.per_key[].key` del esquema 1; entradas sin `tab` del esquema 2). El 5 mide
+/// `configuration.inputs[].position` en cuartos de casilla en vez de casillas: al leer un
+/// archivo anterior se multiplica por 4 (la distribución queda exactamente igual).
 pub(super) fn migrate(
     version: u64,
-    root: Map<String, Value>,
+    mut root: Map<String, Value>,
 ) -> Result<Map<String, Value>, LoadError> {
     match version {
-        1..=4 => Ok(root),
+        1..=4 => {
+            let inputs = root
+                .get_mut("configuration")
+                .and_then(|c| c.get_mut("inputs"))
+                .and_then(Value::as_array_mut);
+            for item in inputs.into_iter().flatten() {
+                if let Some(p) = item.get("position").and_then(Value::as_u64) {
+                    item["position"] = Value::from(p.saturating_mul(crate::layout::UNIT as u64));
+                }
+            }
+            Ok(root)
+        }
+        5 => Ok(root),
         v if v > SCHEMA_VERSION => Err(LoadError::Newer(v)),
         v => Err(LoadError::Damaged(trf(T::ErrUnknownSchema, &[&v]))),
     }

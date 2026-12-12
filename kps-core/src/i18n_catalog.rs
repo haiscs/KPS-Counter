@@ -107,7 +107,7 @@ catalog! {
     NoEntries => "No entries · right-click › Entries", "Sin entradas · clic derecho › Entradas";
     StatusBinding => "Assigning key…", "Asignando tecla…";
     StatusInactive => "Capture inactive", "Captura inactiva";
-    StatusArranging => "Arranging: drag the entries or tabs · Esc: finish", "Organizando: arrastra las entradas o pestañas · Esc: terminar";
+    StatusArranging => "Arranging: drag, or stretch by an edge · Esc: finish", "Organizando: arrastra o estira por un borde · Esc: terminar";
     StatusActive => "Capture active (Raw Input)", "Captura activa (Raw Input)";
     DeviceKeyboard => "Keyboard", "Teclado";
     DeviceMouse => "Mouse", "Ratón";
@@ -195,6 +195,9 @@ catalog! {
     MenuTabDelete => "Delete “{0}”…", "Eliminar «{0}»…";
     MenuTabDeleteShort => "Delete…", "Eliminar…";
     MenuArrange => "Arrange by dragging", "Organizar arrastrando";
+    MenuSpacingFull => "Full spacing", "Paso completo";
+    MenuSpacingHalf => "1/2 spacing", "Paso de 1/2";
+    MenuSpacingQuarter => "1/4 spacing", "Paso de 1/4";
     MenuFinishArranging => "Finish arranging", "Terminar de organizar";
     MenuNewLine => "Start a new line here", "Empezar una línea nueva aquí";
     MenuAddHere => "Add an input in this cell…", "Añadir una entrada en esta celda…";

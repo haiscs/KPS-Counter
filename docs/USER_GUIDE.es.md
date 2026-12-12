@@ -74,7 +74,7 @@ Esta guía explica cómo usarlo. Para el funcionamiento interno, consulta
 | *Ocultar* / *Mostrar* | Igual que el atajo global. |
 | **Entradas** | *Añadir tecla…* (pulsa la tecla; Esc cancela), *Añadir botón del ratón* (MB1–MB5), *Añadir rueda del ratón* (arriba, abajo, izquierda, derecha); para cada entrada (`KEY: Z`, `MOUSE: MB4`…): *Cambiar tecla…*, *Mover a pestaña*, *Quitar*; *Restablecer entradas (Z, X)*. |
 | **Pestañas** | *Nueva pestaña…*, abrir, *Cambiar nombre…*, *Mover a la izquierda / derecha*, *Eliminar…*. |
-| **Disposición** | *Organizar arrastrando*, *Filas* / *Columnas*, *Todo en una línea*, *Una por línea*. |
+| **Disposición** | *Organizar arrastrando*, *Paso completo* / *Paso de 1/2* / *Paso de 1/4*, *Filas* / *Columnas*, *Todo en una línea*, *Una por línea*. |
 | **Estadísticas** | Resumen de la memoria histórica; *Historial y gráficas…* (ver [Historial y gráficas](#historial-y-gráficas)); *Reiniciar sesión* (conserva el histórico); *Borrar memoria histórica…* (con confirmación y copia de seguridad). |
 | *Prueba de tapping…* / *Cerrar la prueba de tapping* | Inicia una [prueba de tapping](#prueba-de-tapping) o cancela la que está en curso. |
 | *Abrir configuración…* | Abre la ventana de [Configuración](#configuración). |
@@ -244,14 +244,27 @@ La respuesta se puede cambiar después en *Configuración › General › Actual
 ### Organizar entradas (arrastrar y soltar)
 
 Menú › *Disposición* › *Organizar arrastrando*. Las entradas muestran un contorno punteado y la
-barra de estado indica «Organizando: arrastra las entradas o pestañas · Esc: terminar».
+barra de estado indica «Organizando: arrastra o estira por un borde · Esc: terminar».
 
 - **Cuadrícula con posiciones fijas**: cada entrada guarda su fila y su **columna**. Los huecos se
   respetan y nada se compacta hacia la izquierda: Num 1 puede quedar en la columna 5 aunque la 4
   esté vacía. El ancho de la cuadrícula es la última columna usada.
+- **Paso** (menú *Disposición*): *Paso completo* (predeterminado) mueve y estira las entradas de
+  casilla en casilla; *Paso de 1/2* y *Paso de 1/4* permiten colocarlas a media casilla o a un
+  cuarto, por ejemplo para desplazar una fila media tecla como en un teclado real. Cambiar el
+  paso no mueve nada: las entradas se quedan exactamente donde están.
+- **Estira** una entrada arrastrando su **borde derecho** (ancho) o su **borde inferior** (alto);
+  sobre el borde, el cursor cambia a ↔ o ↕. Crece o encoge en pasos del paso elegido (1, 1½, 1¾
+  casillas…), desde 1 casilla hasta 8 de ancho y 4 líneas de alto, y se detiene en la entrada
+  siguiente en vez de taparla. Las letras miden lo mismo que en una casilla normal. Como al
+  arrastrar, el tamaño nuevo se aplica al soltar y **Esc** lo cancela. En orientación *Columnas*
+  los bordes se intercambian: el inferior estira a lo largo de la línea y el derecho hacia las
+  líneas siguientes.
 - **Arrastra** una entrada (a partir de unos píxeles de movimiento; un clic no mueve nada). Su
-  celda queda vacía, una copia sigue al cursor y un **contorno** marca la celda de destino:
-  - celda **vacía** → la entrada se coloca ahí;
+  celda queda vacía, una copia sigue al cursor y un **contorno** marca dónde quedaría (con su
+  tamaño):
+  - un sitio **libre** → la entrada se coloca ahí, ajustada al paso elegido (si pisaría a otra
+    entrada, el contorno desaparece y soltar no cambia nada);
   - celda **ocupada** → las dos entradas se **intercambian**;
   - justo a la **derecha de la última columna** (una barra vertical) → una columna nueva;
   - cerca del borde superior o inferior de una fila (izquierdo o derecho de una columna), una
@@ -439,11 +452,11 @@ escribir (p. ej. en *Archivos de programa*), se usa `%APPDATA%\KPS-Counter\prese
 opciones globales están en `presets\settings.json`, y las imágenes copiadas en
 `presets\assets-for-presets\`.
 
-**Contenido de cada `<nombre>.json`** (`schema_version` 4):
+**Contenido de cada `<nombre>.json`** (`schema_version` 5):
 
 ```json
 {
-  "schema_version": 4,
+  "schema_version": 5,
   "app": "KPS Counter",
   "name": "osu!mania",
   "created_at": "2026-12-01T18:00:00Z",
@@ -454,10 +467,11 @@ opciones globales están en `presets\settings.json`, y las imágenes copiadas en
     "stats_scope": "independent",
     "inputs": [
       { "id": "key:0x002C", "device": "keyboard", "label": "Z",        "tab": 1, "line": 0, "position": 0 },
-      { "id": "key:0x0039", "device": "keyboard", "label": "Espacio",  "tab": 1, "line": 0, "position": 1 },
-      { "id": "mouse:MB4",  "device": "mouse",    "label": "MB4",      "tab": 1, "line": 1, "position": 1 }
+      { "id": "key:0x0039", "device": "keyboard", "label": "Espacio",  "tab": 1, "line": 0, "position": 4,
+        "width": 6, "height": 4 },
+      { "id": "mouse:MB4",  "device": "mouse",    "label": "MB4",      "tab": 1, "line": 1, "position": 2 }
     ],
-    "layout": { "orientation": "rows" },
+    "layout": { "orientation": "rows", "spacing": "full" },
     "compact": false, "borderless": false, "always_on_top": true,
     "transparent_background": false, "click_through": false, "opacity": 100,
     "background_color": "#16181D", "text_color": "#F2F4F8", "accent_color": "#FF66AA",
@@ -500,9 +514,15 @@ opciones globales están en `presets\settings.json`, y las imágenes copiadas en
   extendidas), `mouse:MB1`…`MB5`, `mouse:SCROLL_UP` / `SCROLL_DOWN` / `SCROLL_LEFT` /
   `SCROLL_RIGHT`. `label` es solo informativo y se ignora al leer.
 - `tab`, `line` y `position` fijan la distribución: `line` es la línea dentro de su pestaña y
-  `position` la **columna** dentro de su línea (con huecos). Una columna repetida o mayor que 63
-  se recoloca en la primera celda libre de su fila, con un aviso al abrir.
-  `layout.orientation` es `rows` (líneas = filas) o `columns` (líneas = columnas).
+  `position` dónde empieza la entrada dentro de su línea, en **cuartos de casilla** (0, 4, 8…
+  son casillas enteras; 2 es media casilla; los huecos se respetan). `width` y `height` son su
+  tamaño en cuartos (solo se escriben si está estirada; 4 × 4 es una casilla; hasta 32 × 16).
+  Una posición que pisaría otra entrada o pasa de 64 casillas se recoloca en el primer hueco libre
+  de su fila, con un aviso al abrir. `layout.orientation` es `rows` (líneas = filas) o `columns`
+  (líneas = columnas); `layout.spacing` es `full`, `half` o `quarter`.
+- Los archivos de versiones anteriores (`schema_version` 1–4, donde `position` contaba casillas
+  enteras) se convierten al abrirlos y se ven exactamente igual; junto a ellos queda una copia
+  fechada del original (`<nombre>.json.schema4-…`).
 - `stats_scope` es `independent` o `shared`; `autosave.mode` es `off`, `interval` o `per_press`.
 - `per_key` conserva también entradas que ya no están configuradas. `history` guarda las últimas
   1000 sesiones y `taps` las últimas 1000 pruebas de tapping (los totales no tienen límite).

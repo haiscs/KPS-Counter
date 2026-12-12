@@ -34,7 +34,7 @@ kps-core/src/
 ├── filter.rs        Monitored entries, auto-repeat, stuck-key recovery
 ├── engine.rs        KPS engine: exact sliding window, record, totals, per-tab groups
 ├── stats.rs         Session per entry and tab; atomic hand-over to the history
-├── layout.rs        Grid (lines and columns with gaps): geometry, drop target, moves
+├── layout.rs        Grid (lines, positions in quarter cells, sizes): geometry, drop target, moves
 ├── tabs.rs          Tabs: entries, layout and columns of each one
 ├── config.rs        Profile preferences and their validation; old INI reader
 ├── settings.rs      Global options (language, always hide, window buttons, updates, auto
@@ -250,6 +250,7 @@ other's statistics.
 | **Wheel by notches** (`WHEEL_DELTA` accumulator per axis) | High-resolution wheels send fractions of a notch; counting events would inflate them. |
 | **Clicks on our own windows ignored** (`WindowFromPoint` + process, presses only) | Arranging the entries or using the menu must not add MB1/MB2. Releases are still processed so a button is never left "stuck". |
 | **Grid with a column per entry** (`layout::fit`) | The column belongs to the entry, not its index: it survives every operation and nothing is packed. Repeated or out-of-range columns go to the first free cell, with a notice. |
+| **Positions and sizes in quarter cells** (`layout::UNIT`, `Span`) | One integer unit covers whole, 1/2 and 1/4 steps with no floating point in the saved data, so moving and stretching stay exact and reversible. The spacing only rounds new moves; it never moves existing entries. `is_valid` / `can_resize` reject any overlap (tall entries included) and `cap_heights` trims heights that would cover a later line, so a stored layout is always drawable. Schema 4 files are converted by multiplying `position` by 4. |
 | **Transactional drag over fixed geometry** | The target is always computed against the original layout: the same point always gives the same target, with no jumps. `layout::apply` returns a new layout or nothing; it's adopted only on drop and saved once. If the configuration changed during the drag, the result is discarded. |
 | **Profile lock with a named mutex, failing closed** | Atomic across processes and released by Windows when the process ends: no stale lock files. If exclusivity can't be guaranteed, the profile isn't opened. |
 | **Selector with native controls** (EDIT, BUTTON, ListView) | No framework; the embedded manifest turns on Common Controls 6 for the modern look. |

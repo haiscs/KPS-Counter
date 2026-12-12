@@ -52,11 +52,17 @@ pub fn sample() -> Preset {
         width: 300,
         height: 140,
     });
-    // Fila del ratón con huecos: MB4 en la columna 1 y la rueda en la 3.
+    // Fila del ratón con huecos: MB4 en la columna 1 y la rueda en la 3 (en cuartos), estirada
+    // a 1,5 casillas; paso de media casilla.
     p.config.columns = vec![
-        (KeyId::mouse_button(4).unwrap(), 1),
-        (KeyId::wheel(crate::keys::Wheel::Down), 3),
+        (KeyId::mouse_button(4).unwrap(), 4),
+        (KeyId::wheel(crate::keys::Wheel::Down), 12),
     ];
+    p.config.spans = vec![(
+        KeyId::wheel(crate::keys::Wheel::Down),
+        crate::layout::Span { w: 6, h: 4 },
+    )];
+    p.config.spacing = crate::layout::Spacing::Half;
     p.config.normalize();
     p.memory = Memory {
         total_presses: 1500,

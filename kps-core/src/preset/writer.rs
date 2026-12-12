@@ -59,17 +59,23 @@ pub fn to_json(preset: &Preset, saved_at: i64) -> String {
         let tab = c.tabs.get(t).map_or(1, |tab| tab.id);
         for (line, items) in block.iter().enumerate() {
             for (index, &key) in items.iter().enumerate() {
-                // «position» es la columna de la entrada (con huecos). En una
-                // distribución sin huecos coincide con el índice, como en versiones anteriores.
-                let position = c.column_of(key).unwrap_or(index);
-                inputs.push(json!({
+                // «position» es la posición de la entrada en cuartos de casilla (con huecos);
+                // «width» y «height» solo se escriben si está estirada.
+                let position = c.column_of(key).unwrap_or(index * crate::layout::UNIT);
+                let mut entry = json!({
                     "id": key.id_string(),
                     "device": device_name(key),
                     "label": label(key),
                     "tab": tab,
                     "line": line,
                     "position": position,
-                }));
+                });
+                let span = c.span_of(key);
+                if !span.is_default() {
+                    entry["width"] = json!(span.w);
+                    entry["height"] = json!(span.h);
+                }
+                inputs.push(entry);
             }
         }
     }
@@ -90,7 +96,14 @@ pub fn to_json(preset: &Preset, saved_at: i64) -> String {
             "active_tab": active_tab,
             "stats_scope": c.stats_scope.as_str(),
             "inputs": inputs,
-            "layout": { "orientation": if c.vertical { "columns" } else { "rows" } },
+            "layout": {
+                "orientation": if c.vertical { "columns" } else { "rows" },
+                "spacing": match c.spacing {
+                    crate::layout::Spacing::Full => "full",
+                    crate::layout::Spacing::Half => "half",
+                    crate::layout::Spacing::Quarter => "quarter",
+                },
+            },
             "compact": c.compact,
             "borderless": c.borderless,
             "always_on_top": c.always_on_top,

@@ -136,8 +136,12 @@ pub fn parse_key(v: &Value) -> Option<KeyId> {
     KeyId::parse_id(v.as_str()?)
 }
 
-/// Entradas por pestaña → línea, y columna de cada entrada.
-type ParsedInputs = (Vec<Vec<Vec<KeyId>>>, Vec<(KeyId, usize)>);
+/// Entradas por pestaña → línea, columna de cada entrada y tamaño de las estiradas.
+type ParsedInputs = (
+    Vec<Vec<Vec<KeyId>>>,
+    Vec<(KeyId, usize)>,
+    Vec<(KeyId, crate::layout::Span)>,
+);
 
 /// `configuration.inputs` (esquema 2): entradas con línea y posición. Se ordenan por
 /// (línea, posición, orden en el archivo); los números de línea solo determinan el orden, de
@@ -145,15 +149,35 @@ type ParsedInputs = (Vec<Vec<Vec<KeyId>>>, Vec<(KeyId, usize)>);
 /// `configuration.inputs` agrupadas por pestaña (`tab_ids` en orden; una entrada sin «tab», o
 /// con una pestaña que no existe, va a la primera) y dentro de cada una por línea y posición.
 ///
-/// «position» es la **columna** de la entrada dentro de su línea y se
-/// respeta tal cual, con huecos (se devuelve como `(entrada, columna)`). Una entrada sin
-/// «position» va tras la anterior de su línea; una columna repetida o fuera del ancho máximo se
-/// recoloca en la primera celda libre de su línea, con un aviso.
+/// «position» es la **posición** de la entrada dentro de su línea, en cuartos de casilla (desde
+/// el esquema 5; los anteriores se convierten al leer), y se respeta tal cual, con huecos (se
+/// devuelve como `(entrada, posición)`). Una entrada sin «position» va tras la anterior de su
+/// línea; una posición que pisa otra entrada o no cabe se recoloca en el primer hueco libre de
+/// su línea, con un aviso. «width» y «height» (cuartos, 4 si faltan) son su tamaño.
 fn parse_inputs(items: &[Value], tab_ids: &[u32], warnings: &mut Vec<String>) -> ParsedInputs {
     let mut entries: Vec<(usize, u64, u64, usize, KeyId)> = Vec::new();
     let mut columns: Vec<(KeyId, usize)> = Vec::new();
+    let mut spans: Vec<(KeyId, crate::layout::Span)> = Vec::new();
     for (order, item) in items.iter().enumerate() {
         let key = item.get("id").and_then(parse_key);
+        let quarters = |name: &str| {
+            item.get(name)
+                .and_then(Value::as_u64)
+                .map(|n| u8::try_from(n).unwrap_or(u8::MAX))
+        };
+        if let (Some(key), w, h) = (key, quarters("width"), quarters("height")) {
+            let d = crate::layout::Span::default();
+            let span = crate::layout::Span {
+                w: w.unwrap_or(d.w),
+                h: h.unwrap_or(d.h),
+            };
+            if !span.is_default() && !spans.iter().any(|&(k, _)| k == key) {
+                if span.clamped() != span {
+                    warnings.push(trf(T::WarnInvalidInput, &[&brief(item)]));
+                }
+                spans.push((key, span.clamped()));
+            }
+        }
         let line = item.get("line").map_or(Some(0), Value::as_u64);
         let explicit = item.get("position").and_then(Value::as_u64);
         if let (Some(key), Some(col)) = (key, explicit) {
@@ -209,7 +233,7 @@ fn parse_inputs(items: &[Value], tab_ids: &[u32], warnings: &mut Vec<String>) ->
             last.push(key);
         }
     }
-    (blocks, columns)
+    (blocks, columns, spans)
 }
 
 /// `configuration.tabs`: pestañas con id y nombre (las inválidas se omiten con un aviso).
@@ -253,12 +277,14 @@ fn parse_configuration(root: &Map<String, Value>, warnings: &mut Vec<String>) ->
     let tab_ids: Vec<u32> = tabs.iter().map(|t| t.id).collect();
     let mut blocks: Option<Vec<Vec<Vec<KeyId>>>> = None;
     let mut columns = Vec::new();
+    let mut spans = Vec::new();
     let (keys, lines) = match (s.get("inputs"), s.get("keys")) {
         (Some(Value::Array(items)), _) => {
             let items = capped(items, "configuration.inputs", MAX_LIST_ITEMS, s.warnings);
-            let (b, c) = parse_inputs(items, &tab_ids, s.warnings);
+            let (b, c, sp) = parse_inputs(items, &tab_ids, s.warnings);
             blocks = Some(b);
             columns = c;
+            spans = sp;
             (Vec::new(), Vec::new())
         }
         (Some(_), _) => {
@@ -289,6 +315,17 @@ fn parse_configuration(root: &Map<String, Value>, warnings: &mut Vec<String>) ->
             None => Some(false),
             Some(Some("rows")) => Some(false),
             Some(Some("columns")) => Some(true),
+            Some(_) => None,
+        }
+    });
+    let spacing = s.parsed("layout", d.spacing, |v| {
+        use crate::layout::Spacing;
+        v.as_object()?;
+        match v.get("spacing").map(Value::as_str) {
+            None => Some(Spacing::Full),
+            Some(Some("full")) => Some(Spacing::Full),
+            Some(Some("half")) => Some(Spacing::Half),
+            Some(Some("quarter")) => Some(Spacing::Quarter),
             Some(_) => None,
         }
     });
@@ -362,6 +399,8 @@ fn parse_configuration(root: &Map<String, Value>, warnings: &mut Vec<String>) ->
         keys,
         lines,
         columns,
+        spans,
+        spacing,
         active_tab: tab_ids.iter().position(|&id| id == active_id).unwrap_or(0),
         stats_scope,
         tabs: {
@@ -391,7 +430,10 @@ fn parse_configuration(root: &Map<String, Value>, warnings: &mut Vec<String>) ->
         for key in cfg.set_blocks(blocks) {
             s.warnings.push(trf(
                 T::WarnInputRelocated,
-                &[&key.id_string(), &crate::layout::MAX_COLUMNS],
+                &[
+                    &key.id_string(),
+                    &(crate::layout::MAX_COLUMNS / crate::layout::UNIT),
+                ],
             ));
         }
     }
@@ -774,7 +816,7 @@ mod tests {
         );
         // Z y X conservan su columna; C (repetida) y V (fuera del ancho) van a la primera
         // celda libre; A conserva su hueco (columna 4 de la segunda fila).
-        assert_eq!(c.view_cols(0), vec![0, 1, 2, 3, 4]);
+        assert_eq!(c.view_cols(0), vec![0, 4, 8, 12, 16]);
         let relocated = warnings
             .iter()
             .filter(|w| w.contains("key:0x002E") || w.contains("key:0x002F"))
@@ -783,7 +825,37 @@ mod tests {
         // Guardar y volver a cargar conserva exactamente el acomodo.
         let again = from_json(&to_json(&p, 1), "x").unwrap().0;
         assert_eq!(again.config, p.config);
-        assert_eq!(again.config.view_cols(0), vec![0, 1, 2, 3, 4]);
+        assert_eq!(again.config.view_cols(0), vec![0, 4, 8, 12, 16]);
+    }
+
+    #[test]
+    fn older_positions_become_quarters_and_sizes_are_read() {
+        // Esquema 4 (2.0.0): «position» en casillas → en cuartos, misma distribución.
+        let v4 = r#"{ "schema_version": 4, "name": "d", "configuration": { "inputs": [
+            { "id": "key:0x002C", "line": 0, "position": 0 },
+            { "id": "key:0x002D", "line": 0, "position": 3 }
+        ] } }"#;
+        let (p, warnings, _) = from_json(v4, "x").unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(p.config.view_cols(0), vec![0, 12]);
+        assert_eq!(p.config.spacing, crate::layout::Spacing::Full);
+        // Esquema 5: medias casillas, tamaños y paso; un tamaño fuera de límites se ajusta.
+        let v5 = r#"{ "schema_version": 5, "name": "d", "configuration": {
+            "layout": { "orientation": "rows", "spacing": "quarter" },
+            "inputs": [
+                { "id": "key:0x002C", "line": 0, "position": 0, "width": 7, "height": 4 },
+                { "id": "key:0x002D", "line": 0, "position": 9, "width": 99 },
+                { "id": "key:0x002E", "line": 1, "position": 2 }
+            ] } }"#;
+        let (p, warnings, _) = from_json(v5, "x").unwrap();
+        let c = &p.config;
+        assert_eq!(c.spacing, crate::layout::Spacing::Quarter);
+        assert_eq!(c.view_cols(0), vec![0, 9, 2]);
+        assert_eq!(c.span_of(KeyId::Z), crate::layout::Span { w: 7, h: 4 });
+        assert_eq!(c.span_of(KeyId::X).w, crate::layout::MAX_SPAN_W);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        let again = from_json(&to_json(&p, 1), "x").unwrap().0;
+        assert_eq!(again.config, p.config);
     }
 
     #[test]
@@ -813,10 +885,17 @@ mod tests {
                 inputs[4]["line"].as_u64(),
                 inputs[4]["position"].as_u64()
             ),
-            (Some(7), Some(0), Some(3)),
-            "«position» es la columna (con el hueco), no el índice"
+            (Some(7), Some(0), Some(12)),
+            "«position» es la posición en cuartos (con el hueco), no el índice"
         );
-        assert_eq!(inputs[3]["position"].as_u64(), Some(1));
+        assert_eq!(inputs[3]["position"].as_u64(), Some(4));
+        // Solo las entradas estiradas llevan tamaño; el paso va en «layout».
+        assert_eq!(
+            (inputs[4]["width"].as_u64(), inputs[4]["height"].as_u64()),
+            (Some(6), Some(4))
+        );
+        assert!(inputs[3].get("width").is_none());
+        assert_eq!(v["configuration"]["layout"]["spacing"], "half");
         assert_eq!(inputs[2]["tab"].as_u64(), Some(1));
         assert_eq!(v["configuration"]["tabs"][1]["name"], "Ratón 🖱");
         assert_eq!(v["configuration"]["active_tab"].as_u64(), Some(7));

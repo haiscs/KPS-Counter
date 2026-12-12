@@ -73,7 +73,7 @@ This guide explains how to use it. For how it works inside, see
 | *Hide* / *Show* | Same as the global shortcut. |
 | **Entries** | *Add key…* (press the key; Esc cancels), *Add mouse button* (MB1–MB5), *Add mouse wheel* (up, down, left, right); for each entry (`KEY: Z`, `MOUSE: MB4`…): *Change key…*, *Move to tab*, *Remove*; *Reset entries (Z, X)*. |
 | **Tabs** | *New tab…*, open, *Rename…*, *Move left / right*, *Delete…*. |
-| **Layout** | *Arrange by dragging*, *Rows* / *Columns*, *All on one line*, *One per line*. |
+| **Layout** | *Arrange by dragging*, *Full spacing* / *1/2 spacing* / *1/4 spacing*, *Rows* / *Columns*, *All on one line*, *One per line*. |
 | **Statistics** | Summary of the historical memory; *History and charts…* (see [History and charts](#history-and-charts)); *Reset session* (keeps the history); *Clear historical memory…* (with confirmation and a backup copy). |
 | *Tapping test…* / *Close the tapping test* | Starts a [tapping test](#tapping-test), or cancels the one in progress. |
 | *Open Settings…* | Opens the [Settings](#settings) window. |
@@ -237,14 +237,25 @@ be changed later in *Settings › General › Updates*:
 ### Arranging entries (drag and drop)
 
 Menu › *Layout* › *Arrange by dragging*. The entries get a dotted outline and the status bar says
-"Arranging: drag the entries or tabs · Esc: finish".
+"Arranging: drag, or stretch by an edge · Esc: finish".
 
 - **Grid with fixed positions**: each entry keeps its row and its **column**. Gaps are kept and
   nothing is packed to the left: Num 1 can sit in column 5 even if column 4 is empty. The grid is
   as wide as the last column used.
+- **Spacing** (*Layout* menu): *Full spacing* (default) moves and stretches entries one whole
+  cell at a time; *1/2 spacing* and *1/4 spacing* let you place them half or a quarter of a cell
+  apart, for example to shift a row half a key like on a real keyboard. Changing the spacing
+  moves nothing: entries stay exactly where they are.
+- **Stretch** an entry by dragging its **right edge** (width) or **bottom edge** (height); the
+  cursor changes to ↔ or ↕ over the edge. It grows or shrinks in steps of the chosen spacing
+  (1, 1½, 1¾ cells…), from 1 cell up to 8 cells wide and 4 lines tall, and it stops at the next
+  entry instead of covering it. Letters keep the same size as in a normal cell. Like a drag, the
+  new size applies when you release and **Esc** cancels it. In *Columns* orientation the edges
+  swap: the bottom edge stretches along the line and the right edge across lines.
 - **Drag** an entry (after a few pixels of movement; a click moves nothing). Its cell becomes
-  empty, a copy follows the cursor and an **outline** marks the target cell:
-  - an **empty** cell → the entry goes there;
+  empty, a copy follows the cursor and an **outline** marks where it would land (with its size):
+  - an **empty** place → the entry goes there, snapped to the chosen spacing (if it would
+    overlap another entry, the outline disappears and dropping changes nothing);
   - an **occupied** cell → the two entries **swap**;
   - just **right of the last column** (a vertical bar) → a new column;
   - near the top or bottom edge of a row (left or right edge of a column), a bar from side to
@@ -433,11 +444,11 @@ text in each language; adding a language = one more column and a variant in `Lan
 (e.g. in *Program Files*), it uses `%APPDATA%\KPS-Counter\presets\config\`. Global options live in
 `presets\settings.json`, and the copied images in `presets\assets-for-presets\`.
 
-**Contents of each `<name>.json`** (`schema_version` 4):
+**Contents of each `<name>.json`** (`schema_version` 5):
 
 ```json
 {
-  "schema_version": 4,
+  "schema_version": 5,
   "app": "KPS Counter",
   "name": "osu!mania",
   "created_at": "2026-12-01T18:00:00Z",
@@ -448,10 +459,11 @@ text in each language; adding a language = one more column and a variant in `Lan
     "stats_scope": "independent",
     "inputs": [
       { "id": "key:0x002C", "device": "keyboard", "label": "Z",        "tab": 1, "line": 0, "position": 0 },
-      { "id": "key:0x0039", "device": "keyboard", "label": "Space",    "tab": 1, "line": 0, "position": 1 },
-      { "id": "mouse:MB4",  "device": "mouse",    "label": "MB4",      "tab": 1, "line": 1, "position": 1 }
+      { "id": "key:0x0039", "device": "keyboard", "label": "Space",    "tab": 1, "line": 0, "position": 4,
+        "width": 6, "height": 4 },
+      { "id": "mouse:MB4",  "device": "mouse",    "label": "MB4",      "tab": 1, "line": 1, "position": 2 }
     ],
-    "layout": { "orientation": "rows" },
+    "layout": { "orientation": "rows", "spacing": "full" },
     "compact": false, "borderless": false, "always_on_top": true,
     "transparent_background": false, "click_through": false, "opacity": 100,
     "background_color": "#16181D", "text_color": "#F2F4F8", "accent_color": "#FF66AA",
@@ -494,9 +506,15 @@ text in each language; adding a language = one more column and a variant in `Lan
   keys), `mouse:MB1`…`MB5`, `mouse:SCROLL_UP` / `SCROLL_DOWN` / `SCROLL_LEFT` /
   `SCROLL_RIGHT`. `label` is informational only and is ignored when reading.
 - `tab`, `line` and `position` fix the layout: `line` is the line within its tab and `position`
-  the **column** within its line (with gaps). A repeated column or one greater than 63 is moved
-  to the first free cell of its row, with a notice when opening.
-  `layout.orientation` is `rows` (lines = rows) or `columns` (lines = columns).
+  where the entry starts within its line, in **quarters of a cell** (0, 4, 8… are whole cells;
+  2 is half a cell; gaps are kept). `width` and `height` are its size in quarters (only written
+  when it is stretched; 4 × 4 is one cell; up to 32 × 16). A position that would overlap another
+  entry or is beyond 64 cells is moved to the first free place of its row, with a notice when
+  opening. `layout.orientation` is `rows` (lines = rows) or `columns` (lines = columns);
+  `layout.spacing` is `full`, `half` or `quarter`.
+- Files from earlier versions (`schema_version` 1–4, where `position` counted whole cells) are
+  converted when opened and look exactly the same; a dated copy of the original is kept next to
+  it (`<name>.json.schema4-…`).
 - `stats_scope` is `independent` or `shared`; `autosave.mode` is `off`, `interval` or
   `per_press`.
 - `per_key` also keeps entries that are no longer configured. `history` keeps the last 1000

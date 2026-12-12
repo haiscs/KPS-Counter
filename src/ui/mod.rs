@@ -163,8 +163,35 @@ struct Drag {
     base: (Vec<KeyId>, Vec<usize>, bool),
     /// Columnas de `base` (con huecos).
     base_cols: Vec<usize>,
+    /// Tamaños de `base`.
+    base_spans: Vec<layout::Span>,
+    /// Distancia (píxeles, a lo largo de la línea) entre el borde inicial de la entrada y el
+    /// punto agarrado: la entrada se coloca donde quedaría ese borde.
+    offset: i32,
     /// Otra pestaña bajo el cursor: soltar mueve allí la entrada.
     tab_target: Option<usize>,
+}
+
+/// Borde de una entrada que se arrastra para estirarla.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Edge {
+    Right,
+    Bottom,
+}
+
+/// Estirado de una entrada: como el arrastre, no cambia nada hasta soltar.
+struct Resize {
+    /// Entrada (índice en la pestaña visible) y su identificador.
+    index: usize,
+    key: KeyId,
+    edge: Edge,
+    /// Punto donde se pulsó y tamaño al empezar.
+    grab: (i32, i32),
+    base: layout::Span,
+    /// Píxeles por cuarto (horizontal, vertical) al empezar.
+    quarter: (f32, f32),
+    /// Tamaño provisional (válido) que se dibuja y se aplicará al soltar.
+    span: layout::Span,
 }
 
 /// Pulsación sobre la cabecera de una pestaña: un clic la activa; en modo «Organizar», un
@@ -195,6 +222,10 @@ struct App {
     view_lines: Vec<usize>,
     /// Columna de cada entrada de la pestaña visible (con huecos; ver `layout`).
     view_cols: Vec<usize>,
+    /// Tamaño de cada entrada de la pestaña visible (en cuartos).
+    view_spans: Vec<layout::Span>,
+    /// Estirado en curso (borde derecho o inferior de una entrada, en modo «Organizar»).
+    resize: Option<Resize>,
     /// Celda vacía (línea, columna) donde se abrió el último menú en modo «Organizar».
     menu_cell: Option<(usize, usize)>,
     /// Nombres de las pestañas para la barra (vacío con una sola pestaña).
@@ -416,6 +447,8 @@ pub fn run(
         view_keys: Vec::new(),
         view_lines: Vec::new(),
         view_cols: Vec::new(),
+        view_spans: Vec::new(),
+        resize: None,
         menu_cell: None,
         tab_names: Vec::new(),
         tab_drag: None,

@@ -9,8 +9,8 @@ use crate::mouse::RAW_INPUT_BUTTONS;
 use crate::tabs::MAX_TABS;
 use crate::win::wide;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, DestroyMenu, HMENU, MF_CHECKED, MF_GRAYED, MF_POPUP,
-    MF_SEPARATOR, MF_STRING,
+    AppendMenuW, CheckMenuRadioItem, CreatePopupMenu, DestroyMenu, HMENU, MF_BYCOMMAND, MF_CHECKED,
+    MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING,
 };
 
 pub const CMD_TOGGLE_VISIBLE: u32 = 100;
@@ -63,6 +63,9 @@ pub const CMD_LAYOUT_ROWS: u32 = 421;
 pub const CMD_LAYOUT_COLUMNS: u32 = 422;
 pub const CMD_LAYOUT_ONE_LINE: u32 = 423;
 pub const CMD_LAYOUT_ONE_PER_LINE: u32 = 424;
+pub const CMD_SPACING_FULL: u32 = 425;
+pub const CMD_SPACING_HALF: u32 = 426;
+pub const CMD_SPACING_QUARTER: u32 = 427;
 /// Añadir una entrada en la celda vacía donde se hizo clic derecho (modo «Organizar»).
 pub const CMD_ADD_HERE: u32 = 430;
 /// + índice de la entrada: moverla a una línea nueva (menú de una celda en modo organizar).
@@ -108,6 +111,12 @@ impl PopupMenu {
         let text = wide(&text.replace('&', "&&"));
         // SAFETY: menú válido; cadena terminada en NUL (el menú copia el texto).
         unsafe { AppendMenuW(self.0, flags, id as usize, text.as_ptr()) };
+    }
+
+    /// Marca `checked` como la opción elegida (con un punto) del grupo `first..=last`.
+    fn radio(&self, first: u32, last: u32, checked: u32) {
+        // SAFETY: menú válido; los elementos se añadieron antes con esos identificadores.
+        unsafe { CheckMenuRadioItem(self.0, first, last, checked, MF_BYCOMMAND) };
     }
 
     fn separator(&self) {
@@ -331,6 +340,30 @@ pub fn build(s: &MenuState) -> PopupMenu {
         s.edit,
         !s.binding && (!view_keys.is_empty() || cfg.tabs.len() >= 2),
     );
+    // Paso al mover y estirar entradas: casilla entera, 1/2 o 1/4 (opciones excluyentes).
+    let spacing = [
+        (
+            CMD_SPACING_FULL,
+            T::MenuSpacingFull,
+            crate::layout::Spacing::Full,
+        ),
+        (
+            CMD_SPACING_HALF,
+            T::MenuSpacingHalf,
+            crate::layout::Spacing::Half,
+        ),
+        (
+            CMD_SPACING_QUARTER,
+            T::MenuSpacingQuarter,
+            crate::layout::Spacing::Quarter,
+        ),
+    ];
+    for (id, text, _) in spacing {
+        arrange.item(id, tr(text), false, true);
+    }
+    if let Some(&(id, _, _)) = spacing.iter().find(|s| s.2 == cfg.spacing) {
+        arrange.radio(CMD_SPACING_FULL, CMD_SPACING_QUARTER, id);
+    }
     arrange.separator();
     arrange.item(CMD_LAYOUT_ROWS, tr(T::MenuRows), !cfg.vertical, true);
     arrange.item(CMD_LAYOUT_COLUMNS, tr(T::MenuColumns), cfg.vertical, true);

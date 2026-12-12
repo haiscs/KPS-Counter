@@ -100,6 +100,8 @@ Right-click → **Layout** → **Arrange by dragging**, then drag the keys where
 
 - every key keeps its own row and column, and **gaps stay where you leave them**
 - dropping a key on another one swaps them; nothing else moves
+- place keys **half or a quarter of a cell** apart (*Full* / *1/2* / *1/4 spacing*) and
+  **stretch** them by dragging their right or bottom edge (1, 1½, 1¾ keys…)
 - while arranging, right-click an empty cell to add a key exactly there
 - use rows or columns, and split your keys across **tabs** (for example *Keys* and *Mouse*)
 

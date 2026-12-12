@@ -696,6 +696,15 @@ impl App {
                 cfg.vertical = cmd == CMD_LAYOUT_COLUMNS;
                 return self.layout_changed();
             }
+            // El paso solo afecta a lo que se mueva o estire después: nada cambia de sitio.
+            CMD_SPACING_FULL | CMD_SPACING_HALF | CMD_SPACING_QUARTER => {
+                cfg.spacing = match cmd {
+                    CMD_SPACING_HALF => layout::Spacing::Half,
+                    CMD_SPACING_QUARTER => layout::Spacing::Quarter,
+                    _ => layout::Spacing::Full,
+                };
+                return self.persist();
+            }
             // Las opciones de distribución afectan a la pestaña visible.
             CMD_LAYOUT_ONE_LINE | CMD_LAYOUT_ONE_PER_LINE => {
                 let t = cfg.active_tab;
@@ -706,7 +715,8 @@ impl App {
                     vec![1; keys.len()]
                 };
                 // Órdenes explícitas de redistribuir: las entradas quedan seguidas, sin huecos.
-                cfg.set_view(t, &keys, &lines, &layout::sequential_cols(&lines));
+                let spans: Vec<layout::Span> = keys.iter().map(|&k| cfg.span_of(k)).collect();
+                cfg.set_view(t, &keys, &lines, &layout::sequential_cols(&lines, &spans));
                 return self.layout_changed();
             }
             c if (CMD_CELL_NEW_LINE_BASE..CMD_CELL_NEW_LINE_BASE + MAX_KEYS as u32)
@@ -718,6 +728,7 @@ impl App {
                     .checked_sub(cfg.tab_key_range(t).start)?;
                 let (view_keys, view_lines) = cfg.view(t);
                 let view_cols = cfg.view_cols(t);
+                let view_spans = cfg.view_spans(t);
                 let (line, _) = layout::position(&view_lines, from)?;
                 // La entrada baja a una línea nueva conservando su columna.
                 let col = *view_cols.get(from)?;
@@ -725,6 +736,7 @@ impl App {
                     &view_keys,
                     &view_lines,
                     &view_cols,
+                    &view_spans,
                     from,
                     Target::NewLine { at: line + 1, col },
                 )?;

@@ -2,6 +2,24 @@
 
 All notable changes to KPS Counter. Versions follow [Semantic Versioning](https://semver.org).
 
+## [2.1.0] — 2026-12-12
+
+### Added
+
+- **Finer layout**: in *Layout*, choose *Full spacing* (default), *1/2 spacing* or *1/4 spacing*.
+  Entries can then be placed half or a quarter of a cell apart, for example to shift a row half
+  a key like on a real keyboard. Changing the spacing never moves existing entries.
+- **Stretch entries**: in *Arrange by dragging*, drag an entry's right edge (width) or bottom edge
+  (height) to resize it in steps of the chosen spacing (1, 1½, 1¾ cells…), up to 8 cells wide
+  and 4 lines tall. It never covers another entry, letters keep their normal size, and the new
+  size applies on release (Esc cancels).
+
+### Changed
+
+- Profiles use `schema_version` 5: `position` counts quarters of a cell, with optional `width`
+  and `height`, and `layout.spacing`. Older profiles are converted when opened and look exactly
+  the same; a dated copy of the original file is kept next to it.
+
 ## [2.0.0] — 2026-12-12
 
 ### Added
@@ -135,6 +153,7 @@ First public release.
 - Overlay: always on top, borderless, transparent, click-through; hide/show shortcut.
 - Start with Windows (hidden), configurable autosave, English and Spanish.
 
+[2.1.0]: https://github.com/haiscs/KPS-Counter/releases/tag/2.1.0
 [2.0.0]: https://github.com/haiscs/KPS-Counter/releases/tag/2.0.0
 [1.1.2]: https://github.com/haiscs/KPS-Counter/releases/tag/1.1.2
 [1.1.1]: https://github.com/haiscs/KPS-Counter/releases/tag/1.1.1

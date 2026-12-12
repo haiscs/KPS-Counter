@@ -98,15 +98,19 @@ pub(super) unsafe extern "system" fn wndproc(
         // --- Organizar entradas (arrastrar y soltar). Solo hay área de cliente (HTCLIENT) sobre
         // las entradas y en ese modo; el resto de la ventana sigue sirviendo para moverla.
         WM_SETCURSOR if (lparam & 0xFFFF) as u32 == HTCLIENT => {
-            let over_cell = with_app(|app| {
+            // Borde de una entrada: estirar (↔ / ↕); sobre la entrada: mover.
+            let cursor = with_app(|app| {
                 let (x, y) = client_cursor(app.hwnd);
-                app.cell_at(x, y).is_some()
+                let edge = app.resize.as_ref().map(|r| r.edge);
+                match edge.or_else(|| app.resize_edge_at(x, y).map(|(_, e)| e)) {
+                    Some(Edge::Right) => IDC_SIZEWE,
+                    Some(Edge::Bottom) => IDC_SIZENS,
+                    None if app.cell_at(x, y).is_some() => IDC_SIZEALL,
+                    None => IDC_ARROW,
+                }
             })
-            .unwrap_or(false);
-            SetCursor(LoadCursorW(
-                null_mut(),
-                if over_cell { IDC_SIZEALL } else { IDC_ARROW },
-            ));
+            .unwrap_or(IDC_ARROW);
+            SetCursor(LoadCursorW(null_mut(), cursor));
             1
         }
         WM_LBUTTONDOWN => {
@@ -122,8 +126,10 @@ pub(super) unsafe extern "system" fn wndproc(
             if tap_done == Some(true) {
                 return 0;
             }
-            let started =
-                with_app(|app| app.begin_tab_press(x, y) || app.begin_drag(x, y)).unwrap_or(false);
+            let started = with_app(|app| {
+                app.begin_tab_press(x, y) || app.begin_resize(x, y) || app.begin_drag(x, y)
+            })
+            .unwrap_or(false);
             if started {
                 SetCapture(hwnd);
             }
@@ -132,6 +138,17 @@ pub(super) unsafe extern "system" fn wndproc(
         WM_MOUSEMOVE => {
             let (x, y) = client_point(lparam);
             if with_app(|app| app.update_tab_drag(x, y)).unwrap_or(false) {
+                return 0;
+            }
+            if let Some(Some(edge)) = with_app(|app| app.update_resize(x, y)) {
+                SetCursor(LoadCursorW(
+                    null_mut(),
+                    if edge == Edge::Right {
+                        IDC_SIZEWE
+                    } else {
+                        IDC_SIZENS
+                    },
+                ));
                 return 0;
             }
             if let Some(Some(valid)) = with_app(|app| app.update_drag(x, y)) {
@@ -149,6 +166,8 @@ pub(super) unsafe extern "system" fn wndproc(
             let notice = with_app(|app| {
                 if app.tab_drag.is_some() {
                     app.finish_tab_press(x, y)
+                } else if app.resize.is_some() {
+                    app.finish_resize(x, y)
                 } else {
                     app.finish_drag(x, y)
                 }

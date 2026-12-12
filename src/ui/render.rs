@@ -52,6 +52,8 @@ pub struct View<'a> {
     pub lines: &'a [usize],
     /// Columna de cada entrada (con huecos; ver [layout::cells]).
     pub cols: &'a [usize],
+    /// Tamaño de cada entrada (en cuartos; ver [layout::Span]).
+    pub spans: &'a [layout::Span],
     /// Nombres de las pestañas (la barra de pestañas solo se muestra si hay dos o más) y la
     /// pestaña activa.
     pub tabs: &'a [Vec<u16>],
@@ -312,26 +314,37 @@ fn frame(width: i32, height: i32, compact: bool, tab_count: usize) -> Frame {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn layout(
     width: i32,
     height: i32,
     compact: bool,
     sizes: &[usize],
     cols: &[usize],
+    spans: &[layout::Span],
     vertical: bool,
     tab_count: usize,
 ) -> Layout {
     let f = frame(width, height, compact, tab_count);
     let (keys_rect, gap, header, status, status_h) =
         (f.keys, f.gap, f.header, f.status, f.status_h);
-    let cells: Vec<RECT> = layout::cells(from_rect(keys_rect), gap, sizes, cols, vertical)
+    let area = from_rect(keys_rect);
+    let cells: Vec<RECT> = layout::cells(area, gap, sizes, cols, spans, vertical)
         .into_iter()
         .map(to_rect)
         .collect();
     let w = width.max(1);
-    let cell = cells.first().copied().unwrap_or(keys_rect);
-    let tile_w = (cell.right - cell.left).max(1) as f32;
-    let tile_h = (cell.bottom - cell.top).max(1) as f32;
+    // El texto se dimensiona con una casilla normal, aunque haya entradas estiradas: así todas
+    // las letras miden lo mismo.
+    let (tile_w, tile_h) = if cells.is_empty() {
+        (
+            keys_rect.right - keys_rect.left,
+            keys_rect.bottom - keys_rect.top,
+        )
+    } else {
+        layout::unit_cell(area, gap, sizes, cols, spans, vertical)
+    };
+    let (tile_w, tile_h) = (tile_w.max(1) as f32, tile_h.max(1) as f32);
     let header_h = (header.bottom - header.top) as f32;
     Layout {
         header,
@@ -886,6 +899,7 @@ impl CacheKey {
         view.keys.hash(&mut h);
         view.lines.hash(&mut h);
         view.cols.hash(&mut h);
+        view.spans.hash(&mut h);
         view.config.vertical.hash(&mut h);
         view.tabs.hash(&mut h);
         view.active_tab.hash(&mut h);
@@ -1422,6 +1436,7 @@ fn build_cache(compatible: HDC, key: CacheKey, view: &View, face: &[u16]) -> Opt
         cfg.compact,
         view.lines,
         view.cols,
+        view.spans,
         cfg.vertical,
         view.tabs.len(),
     );
@@ -2267,8 +2282,11 @@ mod tests {
                         vec![1; 6],
                     ] {
                         let n: usize = sizes.iter().sum();
-                        let cols = layout::sequential_cols(&sizes);
-                        let l = layout(w, h, compact, &sizes, &cols, vertical, 0);
+                        // Una entrada estirada (1,5 × 1) para comprobar que también cabe.
+                        let mut spans = vec![layout::Span::default(); n];
+                        spans[0] = layout::Span { w: 6, h: 4 };
+                        let cols = layout::sequential_cols(&sizes, &spans);
+                        let l = layout(w, h, compact, &sizes, &cols, &spans, vertical, 0);
                         assert!(l.header.top >= 0 && l.keys.bottom <= h && l.keys.right <= w);
                         assert!(l.keys.top >= l.header.bottom);
                         if let Some(s) = l.status {
@@ -2288,7 +2306,7 @@ mod tests {
                             "una pestaña: sin barra"
                         );
                         // Con pestañas: la barra queda arriba, sin solaparse con el panel.
-                        let lt = layout(w, h, compact, &sizes, &cols, vertical, 3);
+                        let lt = layout(w, h, compact, &sizes, &cols, &spans, vertical, 3);
                         let tabs = tab_rects(w, h, compact, 3);
                         assert_eq!(tabs.len(), 3);
                         for (i, t) in tabs.iter().enumerate() {

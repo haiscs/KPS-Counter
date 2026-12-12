@@ -273,8 +273,13 @@ pub struct Config {
     /// entradas. Va asociada a la entrada (no a su índice), así que sobrevive a cualquier
     /// reorganización; las entradas sin columna van justo después de la anterior de su línea.
     /// Siempre coherente con `keys` y `lines` tras [`Config::set_blocks`] (ver
-    /// [`crate::layout::fit`]).
+    /// [`crate::layout::fit`]). En cuartos de casilla ([`crate::layout::UNIT`]).
     pub columns: Vec<(KeyId, usize)>,
+    /// Tamaño de las entradas estiradas (las demás miden una casilla). Va asociado a la entrada,
+    /// como la columna; siempre sin solapes tras [`Config::set_blocks`].
+    pub spans: Vec<(KeyId, crate::layout::Span)>,
+    /// Paso al organizar arrastrando: casilla entera, 1/2 o 1/4.
+    pub spacing: crate::layout::Spacing,
     /// Pestañas, en orden; cada una agrupa un tramo consecutivo de `lines`. Al menos una.
     pub tabs: Vec<TabDef>,
     /// Pestaña visible.
@@ -311,7 +316,12 @@ impl Default for Config {
         Config {
             keys: Self::default_keys(),
             lines: vec![2],
-            columns: Self::default_keys().into_iter().zip(0..).collect(),
+            columns: Self::default_keys()
+                .into_iter()
+                .zip((0..).step_by(crate::layout::UNIT))
+                .collect(),
+            spans: Vec::new(),
+            spacing: crate::layout::Spacing::Full,
             tabs: vec![TabDef {
                 id: 1,
                 name: default_tab_name(1),
@@ -360,7 +370,13 @@ impl Config {
     pub fn reset_inputs(&mut self) {
         self.keys = Self::default_keys();
         self.lines = vec![self.keys.len()];
-        self.columns = self.keys.iter().copied().zip(0..).collect();
+        self.columns = self
+            .keys
+            .iter()
+            .copied()
+            .zip((0..).step_by(crate::layout::UNIT))
+            .collect();
+        self.spans.clear();
         self.tabs.truncate(1);
         if self.tabs.is_empty() {
             self.tabs = Config::default().tabs;
@@ -643,6 +659,8 @@ mod tests {
             ],
             lines: vec![1, 3],
             columns: Vec::new(),
+            spans: Vec::new(),
+            spacing: crate::layout::Spacing::Full,
             tabs: vec![TabDef {
                 id: 1,
                 name: default_tab_name(1),
