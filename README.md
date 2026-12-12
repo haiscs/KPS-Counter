@@ -102,6 +102,10 @@ Right-click → **Layout** → **Arrange by dragging**, then drag the keys where
 - dropping a key on another one swaps them; nothing else moves
 - place keys **half or a quarter of a cell** apart (*Full* / *1/2* / *1/4 spacing*) and
   **stretch** them by dragging their right or bottom edge (1, 1½, 1¾ keys…)
+
+<p align="center">
+  <img src="docs/screenshots/layout-en.png" width="620" alt="Keys placed half a cell apart, with stretched Shift and Space keys">
+</p>
 - while arranging, right-click an empty cell to add a key exactly there
 - use rows or columns, and split your keys across **tabs** (for example *Keys* and *Mouse*)
 

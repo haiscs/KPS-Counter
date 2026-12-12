@@ -104,6 +104,10 @@ Clic derecho → **Disposición** → **Organizar arrastrando**, y arrastra las 
 - si sueltas una tecla sobre otra, se intercambian; nada más se mueve
 - coloca teclas a **media casilla o a un cuarto** (*Paso completo* / *de 1/2* / *de 1/4*) y
   **estíralas** arrastrando su borde derecho o inferior (1, 1½, 1¾ teclas…)
+
+<p align="center">
+  <img src="docs/screenshots/layout-es.png" width="620" alt="Teclas desplazadas media casilla, con Shift y Espacio estiradas">
+</p>
 - mientras organizas, haz clic derecho en una celda vacía para añadir una tecla justo ahí
 - usa filas o columnas y reparte tus teclas en **pestañas** (por ejemplo *Teclas* y *Ratón*)
 
