@@ -42,6 +42,12 @@ pick your keys and play.
 - 🗂️ supports tabs and several windows at once, each with its own profile
 - 🪟 can sit on top of the game: borderless, transparent background, click-through
 - 💾 saves everything in profiles next to the `.exe`, so you can take it anywhere on a USB stick
+- 🥁 tapping test with average and max KPS, BPM and consistency (ms or osu!-style UR)
+- 📈 live KPS graph, hold time for long notes, left/right hand balance and a heatmap
+- 🖼️ background and per-key images: PNG, JPG, animated GIF or MP4
+- 🔔 record alert with a flash or your own sound, and a shortcut to reset the session
+- 🎥 OBS output (Browser Source) and automatic profile switch for each game
+- 📊 history window with charts and CSV export
 - 🌐 English and Spanish interface
 
 ---
@@ -135,8 +141,10 @@ No.
 - It never saves what you typed or in which order, only **counts**: totals per key, records and
   session times.
 - From the mouse it only reads the buttons and the wheel, never where the cursor is.
-- No internet connection, no telemetry, no services, no drivers. It always shows a window or a
-  tray icon, and it's a normal process in Task Manager.
+- No telemetry, no services, no drivers. The only connection to the internet is the optional
+  update check on GitHub (you choose it the first time; *Off (never ask)* never connects). The
+  OBS output is a local server on `127.0.0.1`, off by default. It always shows a window or a tray
+  icon, and it's a normal process in Task Manager.
 
 ---
 
@@ -193,7 +201,8 @@ cargo test --workspace --release --target x86_64-pc-windows-msvc
 
 ## 📜 License
 
-KPS Counter is released under the [MIT License](LICENSE).
+KPS Counter is released under the [MIT License](LICENSE). The libraries included in the `.exe`
+and their licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Made by **Hailey_SS** ([@haiscs](https://github.com/haiscs)), with Claude (Anthropic's AI
 assistant) helping on the code, tests and docs.

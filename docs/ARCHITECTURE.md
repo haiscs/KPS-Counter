@@ -37,16 +37,24 @@ kps-core/src/
 ├── layout.rs        Grid (lines and columns with gaps): geometry, drop target, moves
 ├── tabs.rs          Tabs: entries, layout and columns of each one
 ├── config.rs        Profile preferences and their validation; old INI reader
-├── settings.rs      Global options (language, always hide, window buttons, updates)
+├── settings.rs      Global options (language, always hide, window buttons, updates, auto
+│                    switch, OBS, universal image)
 ├── color.rs         0xRRGGBB colors as RGB channels and HEX text
+├── features.rs      2.0 options of a profile (tapping, graph, hold, hands, heatmap, alert,
+│                    reset shortcut, auto switch, images), themes, heatmap colors, hand split
+├── tapping.rs       Tapping test: countdown, timing from the first press, results
+├── history.rs       Chart data (record progression, presses per day) and CSV files
+├── assets.rs        Copied images: folder and file names, import, rename, lookup
+├── png.rs           PNG encoder (stored deflate + CRC/Adler) for the OBS frames
+├── update.rs        Versions, GitHub release parsing, SHA-256, update log names
 ├── i18n.rs, i18n_catalog.rs   Languages and texts (English and Spanish)
 └── preset/          JSON profiles
     ├── mod.rs       Preset type, schema version, re-exports
     ├── parser.rs    Reading and field-by-field validation
     ├── writer.rs    Writing (JSON text)
-    ├── migration.rs Schema 1 and 2 files, old config.ini
+    ├── migration.rs Schema 1, 2 and 3 files, old config.ini
     ├── storage.rs   Atomic write, loading with recovery, creating and opening profiles
-    ├── memory.rs    Historical memory (totals, record, sessions, per-tab history)
+    ├── memory.rs    Historical memory (totals, record, sessions, per-tab history, taps)
     ├── run.rs       ProfileRun: what the running session adds to the memory
     ├── autosave.rs  Save thread and autosave after every press
     ├── catalog.rs   Profiles in the folder, for the selector
@@ -61,6 +69,13 @@ src/
 ├── startup.rs       Start with Windows (HKCU\…\Run and StartupApproved)
 ├── ticker.rs        High-resolution periodic timer on its own thread
 ├── win.rs           Windows helpers (key names, profile lock, local dates…)
+├── obs.rs           Local HTTP server for OBS (127.0.0.1, GET only, PNG frames)
+├── updater.rs       WinHTTP download, SHA-256 check, replacing the .exe with a .bak, restart
+├── media/           Images, video and sound, loading the system DLLs on demand
+│   ├── mod.rs       Frames (32-bit DIBs), GIF timing, which decoder for each file
+│   ├── gdip.rs      PNG/JPG/GIF with GDI+ (flat API)
+│   ├── video.rs     MP4 with Media Foundation (Source Reader, RGB32, looping)
+│   └── audio.rs     WAV/OGG for the record alert (Ogg Vorbis with lewton) via PlaySoundW
 └── ui/
     ├── mod.rs       App state, window creation, message loop
     ├── window.rs    Window procedure: Windows messages, mouse, hit testing
@@ -72,6 +87,12 @@ src/
     ├── menu.rs      Building the context menus
     ├── selector.rs  Profile selector (New / Latest / Custom)
     ├── settings.rs  Open Settings window (every preference, applied immediately)
+    ├── settings_fx.rs  Its Features and Extras pages and the 2.0 controls of the others
+    ├── features.rs  Runtime of the 2.0 features: timers, graph, heatmap, alert, media, OBS,
+    │                tapping test, automatic profile switch
+    ├── form.rs      Small modal form (list + controls) for hands, heatmap levels, key images
+    ├── history.rs   History and charts window, CSV export
+    ├── updates.rs   First-run question and the check/download/apply flow
     ├── prompt.rs    Text and question dialogs
     ├── interval.rs  Autosave interval dialog
     └── tray.rs      Tray icon and application icon
@@ -105,6 +126,13 @@ scripts/build-release.ps1  Builds the published .exe without local paths
 | **Interface** | Windows, menus, painting, commands; composes the normal saves. | Write files itself (only if the save thread is unavailable). |
 | **Save** (`kps-saver`) | Writes every save of the profile, in order. | Run two writes of the same file at once. |
 | **Tickers** | High-resolution timers: decimal KPS at 1000 Hz and the autosave interval. They only post a message. | Touch the statistics. |
+| **OBS** (`kps-obs` + one per connection) | Accepts local connections and answers with the page or the last PNG frame (encoded once per frame, on request). | Touch the window; frames are handed over through a mutex by the interface thread after painting. |
+| **Updates** (`kps-update`) | Checks the latest release and downloads it. | Replace the `.exe`: that happens on the interface thread, after asking if the mode says so. |
+| **Auto switch** (`kps-autoswitch`) | Reads the profiles of the folder to find the one for the program in front. | Open it: it posts the result to the interface thread. |
+
+The 2.0 overlay features (graph, heatmap transitions, hold time, flash, GIF/MP4 frames) run on
+the interface thread with ordinary `WM_TIMER` timers, only while they are on and the window is
+visible: with every feature off, nothing new runs.
 
 ## Counting
 
@@ -228,7 +256,10 @@ other's statistics.
 
 ## Use of `unsafe`
 
-Limited to the Win32 FFI calls (`capture.rs`, `startup.rs`, `ticker.rs`, `win.rs`, `ui/*`). Each
+Limited to the Win32 FFI calls (`capture.rs`, `startup.rs`, `ticker.rs`, `win.rs`, `updater.rs`,
+`media/*`, `ui/*`). GDI+, Media Foundation, WinHTTP and `PlaySoundW` are loaded with
+`LoadLibraryExW(LOAD_LIBRARY_SEARCH_SYSTEM32)` + `GetProcAddress` only when a feature needs them,
+and Media Foundation's COM interfaces are called through their vtables. Each
 block has a `// SAFETY:` comment with its justification. `kps-core` contains no `unsafe`. The
 windows' state lives in `thread_local!` + `RefCell`; modal loops (menus, dialogs) run with no
 active borrows, and a re-entrant message that finds the state borrowed is passed to
@@ -275,4 +306,10 @@ powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 - [`windows-sys`](https://crates.io/crates/windows-sys) (Microsoft, MIT/Apache-2.0): Windows API
   bindings.
 - [`serde_json`](https://crates.io/crates/serde_json) (its authors, MIT/Apache-2.0): JSON.
-- The Win32 API (Raw Input, GDI, Common Controls) belongs to Windows (Microsoft).
+- [`lewton`](https://crates.io/crates/lewton) (its authors, MIT/Apache-2.0), with
+  [`ogg`](https://crates.io/crates/ogg) (BSD-3-Clause), [`byteorder`](https://crates.io/crates/byteorder)
+  (MIT/Unlicense) and [`tinyvec`](https://crates.io/crates/tinyvec) (Zlib/Apache-2.0/MIT): Ogg
+  Vorbis decoding for the record alert sound.
+- The Win32 API (Raw Input, GDI, Common Controls, GDI+, Media Foundation, WinHTTP) belongs to
+  Windows (Microsoft).
+- Copyright lines and license texts: [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).

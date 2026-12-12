@@ -56,6 +56,40 @@ cargo test -p kps-core --release
 | Profile lock fails closed | `instances::lock_fails_closed_when_exclusion_cannot_be_guaranteed` (another kernel object with the lock's name → the profile can't be locked and isn't opened) |
 | Performance regressions | `performance::*` (see [PERFORMANCE.md](PERFORMANCE.md)) |
 | Languages | `i18n::every_message_is_translated_with_the_same_placeholders` |
+| 2.0 options in the profile | `features::features_roundtrip_and_old_profiles_get_defaults`, `invalid_feature_fields_fall_back_one_by_one`, `heatmap_levels_are_sorted_deduplicated_and_bounded`, `themes_copy_colors_and_keep_heat_thresholds` |
+| Tapping test | `tapping::countdown_then_first_press_starts_the_clock`, `tick_finishes_without_more_presses`, `max_kps_uses_an_exact_one_second_window`, `consistency_and_bpm_format`, `duration_limits` |
+| Overlay extras | `features::heat_colors_interpolate_between_levels`, `easing_passes_through_intermediate_values`, `default_hands_split_each_line_in_halves`, `hand_balance_uses_marks_and_defaults`, `hold_time_uses_ms_then_seconds_with_two_decimals`, `executable_names_match_without_path_or_case` |
+| History and CSV | `history::record_progression_never_goes_down`, `presses_are_grouped_by_local_day`, `csv_files_escape_fields_and_have_headers`; `ui::history::scale_is_round` |
+| Images | `assets::names_follow_the_agreed_structure`, `forbidden_characters_become_underscores`, `import_find_replace_and_universal_fallback`, `renaming_a_preset_renames_its_folder_and_files`; `media::gdip::large_images_shrink_without_distortion`, `downscale_averages_areas` |
+| Record alert sound | `media::audio::wav_header_is_standard_pcm`, `ogg_vorbis_is_decoded_without_windows_codecs`, `a_file_that_is_not_vorbis_is_rejected` |
+| OBS output | `png::*` (CRC/Adler, exact layout, large images in several blocks); `obs::only_local_hosts_are_accepted`, `serves_the_page_and_the_latest_frame_on_localhost_only` (real server on a free port: page, 503 before the first frame, frame, 404, non-local `Host` → 403) |
+| Updates | `update::sha256_matches_known_vectors`, `versions_compare_numerically`, `release_json_gives_url_and_hash_from_the_notes`, `log_names_have_no_extension` |
+
+## Checks in the real app (2.0)
+
+Some 2.0 features depend on Windows components (GDI+, Media Foundation, WinHTTP, the foreground
+window) and were checked by hand in the real program, with a copy of the `.exe` and a temporary
+profiles folder (`--presets-dir`), never real profiles:
+
+- First-run update question; Settings pages *Features* and *Extras*; themes; *Colors and
+  levels…*, *Hand of each key…* and *Choose the image of each key…* dialogs.
+- Tapping test (validation of the length, countdown, GO, live time, result, click to close,
+  saved in `memory.taps`); live graph, hold time, hand balance and heatmap while typing.
+- Background PNG, per-key JPG and animated GIF, MP4 with its warning (≈ 4 % CPU of the whole
+  machine with a 60 fps video and the heatmap on), universal image, and renaming a profile with
+  images (folder and files renamed, images still shown).
+- Record alert: flash when beating the record, `.ogg` sound decoded and played; reset shortcut
+  assigned, working, not accepted as the hide/show shortcut, and not triggered while assigning a
+  shortcut.
+- OBS: `/` and `/frame.png` with `curl` (same image as the window), `Host` not local → 403,
+  `POST` → 405, port change moves the server.
+- History window (three charts) and CSV export.
+- Automatic profile switch with a harmless program (Character Map): switches when it comes to the
+  front and goes back when leaving it.
+- Updates against a local server (`KPS_UPDATE_API=http://127.0.0.1:<port>/…`, only accepted for
+  local addresses): wrong SHA-256 → nothing replaced and `update_log\log-upd-KPS-<version>`
+  written; correct SHA-256 → `.exe` replaced, `.exe.bak` kept, restart with the same profile.
+- Start with Windows on and off (only the `KPS-Counter` values are touched).
 
 ## Persistence failures
 

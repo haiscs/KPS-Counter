@@ -3,7 +3,7 @@
 **English** · [Español](USER_GUIDE.es.md)
 
 A **keys-per-second (KPS)** counter for Windows 10/11 x64, made for osu!, osu!mania, Geometry Dash
-and rhythm games. A single portable `KPS-Counter.exe` of ~1.3 MB, with nothing to install.
+and rhythm games. A single portable `KPS-Counter.exe` of ~2.3 MB, with nothing to install.
 
 This guide explains how to use it. For how it works inside, see
 [ARCHITECTURE.md](ARCHITECTURE.md) (design), [PERFORMANCE.md](PERFORMANCE.md) (measurements) and
@@ -14,6 +14,9 @@ This guide explains how to use it. For how it works inside, see
 
 - [Features](#features)
 - [Using it](#using-it) · [Menu](#menu) · [Settings](#settings) · [Mouse](#mouse) · [Arranging entries](#arranging-entries-drag-and-drop)
+  · [Tapping test](#tapping-test) · [On the overlay](#on-the-overlay) · [Record alert and reset shortcut](#record-alert-and-reset-shortcut)
+  · [Images and video](#images-and-video) · [Automatic profile switch](#automatic-profile-switch)
+  · [OBS](#obs-browser-source) · [History and charts](#history-and-charts) · [Updates](#updates)
   · [Tabs](#tabs) · [Several instances](#several-instances) · [Window](#window)
   · [Options](#options) · [Language](#language) · [Command line](#command-line)
 - [Profiles and memory](#profiles-and-memory)
@@ -32,7 +35,17 @@ This guide explains how to use it. For how it works inside, see
 - **Tabs** with their own statistics, and **several instances** at once, each with its profile.
 - Overlay: always on top, borderless, transparent background, opacity, click-through, compact
   mode, colors, adjustable size and a global shortcut to hide/show it (`Ctrl+Shift+K`).
-- Start with Windows hidden, configurable autosave, and an English or Spanish interface.
+- **Tapping test** with average and max KPS, BPM, consistency (ms or osu!-style UR) and its own
+  history.
+- On the overlay: **live KPS graph**, **hold time** of the last press, **left/right hand
+  balance** and a **heatmap** that colors the numbers by speed.
+- **Record alert** (flash and/or your own sound), optional **shortcut to reset the session**,
+  **themes**.
+- **Images and video**: background and per-key images (PNG, JPG, animated GIF, MP4).
+- **Automatic profile switch** by the program in the foreground, **OBS output** (Browser Source),
+  **history window** with charts and **CSV export**.
+- Start with Windows hidden, configurable autosave, **updates from GitHub** (optional) and an
+  English or Spanish interface.
 - Portable: everything is saved in `presets\` next to the `.exe`.
 
 ## Using it
@@ -56,12 +69,13 @@ This guide explains how to use it. For how it works inside, see
 
 | Item | Contents |
 |---|---|
-| **Profile: …** · *Change profile…* · *Open another instance* | Saves the current profile and goes back to the selector; opens another instance with its own selector. |
+| **Profile: …** · *Change profile…* · *Rename profile…* · *Open another instance* | Saves the current profile and goes back to the selector; renames the profile (its images are renamed too; the file keeps its name); opens another instance with its own selector. |
 | *Hide* / *Show* | Same as the global shortcut. |
 | **Entries** | *Add key…* (press the key; Esc cancels), *Add mouse button* (MB1–MB5), *Add mouse wheel* (up, down, left, right); for each entry (`KEY: Z`, `MOUSE: MB4`…): *Change key…*, *Move to tab*, *Remove*; *Reset entries (Z, X)*. |
 | **Tabs** | *New tab…*, open, *Rename…*, *Move left / right*, *Delete…*. |
 | **Layout** | *Arrange by dragging*, *Rows* / *Columns*, *All on one line*, *One per line*. |
-| **Statistics** | Summary of the historical memory; *Reset session* (keeps the history); *Clear historical memory…* (with confirmation and a backup copy). |
+| **Statistics** | Summary of the historical memory; *History and charts…* (see [History and charts](#history-and-charts)); *Reset session* (keeps the history); *Clear historical memory…* (with confirmation and a backup copy). |
+| *Tapping test…* / *Close the tapping test* | Starts a [tapping test](#tapping-test), or cancels the one in progress. |
 | *Open Settings…* | Opens the [Settings](#settings) window. |
 | *Exit* | Saves and closes. |
 
@@ -72,8 +86,132 @@ This guide explains how to use it. For how it works inside, see
 | Page | Contents |
 |---|---|
 | **This profile** (saved in the profile) | Window: compact, borderless, always on top, transparent background, ignore mouse clicks, opacity. Statistics: independent per tab or shared; record and total (default) or this session only; decimals (1, 2 or 3) with the measured rates. Autosave (only when closing and changing / at a fixed interval / after every press) and its interval. Hide/show shortcut (*Change…*, then press the new shortcut). *Reset this profile's preferences…* (keeps the statistics). |
-| **Colors** (saved in the profile) | Background, text and accent, each in RGB (0–255) and HEX (`#RRGGBB` or `#RGB`); typing in one updates the other and the window at once. *Default* restores each color. |
-| **General** (`settings.json`, for every profile) | *Language / Idioma*, *Start with Windows (hidden)*, *Always hide*, Minimize and Close buttons (see [Window](#window) and [Options](#options)), and updates. |
+| **Features** (saved in the profile) | Tapping test: BPM factor (with the 1/2 … 1/8 snaps), BPM decimals, consistency in ms, UR or both. On the overlay: live graph and its length (10–30 s), hold time, hand balance and *Hand of each key…*. Heatmap: per-key numbers, big number, transition speed (7–15 fps) and *Colors and levels…*. |
+| **Extras** (saved in the profile) | Record alert (flash, sound, *Sound file…*, *Play*). Shortcut to reset the session (*Change…*, *Remove*). Program for the automatic profile switch. Background image and per-key images. |
+| **Colors** (saved in the profile) | Background, text and accent, each in RGB (0–255) and HEX (`#RRGGBB` or `#RGB`); typing in one updates the other and the window at once. *Default* restores each color. *Theme* + *Apply theme* sets the three colors and the heatmap colors at once (Default, Midnight, Forest, Sunset, Monochrome, Light); everything stays editable. |
+| **General** (`settings.json`, for every profile) | *Language / Idioma*, *Start with Windows (hidden)*, *Always hide*, Minimize and Close buttons (see [Window](#window) and [Options](#options)), [updates](#updates). For every profile: automatic profile switch, OBS output and its port, universal image. |
+
+### Tapping test
+
+*Menu › Tapping test…* asks for the length in seconds (1–300; 10 by default). Every key of the
+profile counts.
+
+1. A 3-second countdown, then **GO!**. The time starts with your **first press**, so you don't
+   lose the beginning.
+2. While it runs, the overlay shows the time left, the presses and the current KPS.
+3. At the end it shows the **average KPS**, the **max KPS** (best 1 s window), **BPM**
+   (`KPS × factor`), the presses and the **consistency**: the standard deviation of the time
+   between presses in ms, and/or the *unstable rate* (that deviation × 10, as in osu!).
+4. The result is **saved in the profile's history** (`memory.taps`, last 1000 tests). Click the
+   result to close it.
+
+Right-click › *Close the tapping test* cancels it at any moment (nothing is saved). The factor
+(15 by default = 1/4 notes, 16th streams) and its decimals are set in *Settings › Features*.
+
+### On the overlay
+
+All off by default, in *Settings › Features*:
+
+- **Live KPS graph**: a line with the total KPS of the last 10–30 s, sampled 10 times per second,
+  in the header next to the big number.
+- **Hold time**: each cell shows how long its last press was held (in ms or s), useful for long
+  notes.
+- **Hand balance**: the status bar shows `L xx % · R yy %` of the presses of the session. By
+  default each row is split in two halves (left half → left hand) and mouse buttons count as the
+  right hand; *Hand of each key…* sets any key to Left or Right.
+- **Heatmap**: the per-key numbers and/or the big number change color with the live KPS. The
+  colors blend smoothly between levels (2–8 levels, each with its KPS and its color; *Colors and
+  levels…*). The transition is redrawn 7–15 times per second while the heatmap is on (a little
+  extra CPU); it never paints over images: it tints the numbers.
+
+### Record alert and reset shortcut
+
+- **When the record is beaten** (*Settings › Extras*): a **flash** (an accent-colored frame for
+  0.7 s) and/or a **sound**. The sound is always **your own file**, `.wav` or `.ogg` (Ogg Vorbis,
+  decoded by KPS Counter itself; up to about a minute). *Play* tests it. It compares with the
+  record the profile had when it was opened, at most once every 1.5 s; a profile with no record
+  yet doesn't alert.
+- **Shortcut to reset the session** (optional, none by default): a global shortcut like the
+  hide/show one (with Ctrl, Alt, Shift or Win) that does *Statistics › Reset session*. It can't be
+  the same as the hide/show shortcut. While you're assigning a shortcut, neither shortcut acts.
+
+### Images and video
+
+*Settings › Extras › Image or video*: PNG, JPG, animated GIF or MP4.
+
+- **Background image**: fills the window behind everything. **Image of each key**: fills that
+  key's cell (*Choose the image of each key…*). A pressed key is highlighted with the accent
+  color; the heatmap tints the numbers on top.
+- The chosen file is **copied** to `presets\assets-for-presets\<profile>-Assets\` with a fixed
+  name (`preset-<profile>.<ext>` for the background, `preset-<profile>-<key>.<ext>` for keys). The
+  original can be moved or deleted afterwards. Renaming the profile renames the folder and the
+  files.
+- **Universal image** (*General*, for every profile): `presets\assets-for-presets\_Universal-Assets\universal.<ext>`,
+  used as the background of any profile that has *Background image* on but no image of its own.
+- GIFs play with their own frame times. **MP4** is decoded with Windows' Media Foundation and
+  loops, without sound; choosing one warns that a video is decoded continuously and uses more GPU
+  and CPU (PNG is better for a still image). Images over 1920 px per side (video: 1280 px) are
+  scaled down when loaded; files up to 512 MB are accepted.
+- With images, *Transparent background* keeps working: the key color is only applied where
+  there's no image.
+
+### Automatic profile switch
+
+1. In each profile, *Settings › Extras › Program for this profile*: the executable name (for
+   example `osu!.exe`; a full path also works, only the name is kept).
+2. Turn on *Settings › General › Switch profile automatically by the program in the
+   foreground*.
+
+Every second, KPS Counter looks at the program in the foreground. When the same program stays
+in front for two checks and another profile of the folder has it, that profile opens (saving the
+current one). When you leave that program, it goes back to the previous profile. Nothing changes
+while a KPS Counter window or dialog is in front, while a tapping test runs, or if that profile
+is open in another instance.
+
+### OBS (Browser Source)
+
+*Settings › General › OBS output*: KPS Counter serves an exact copy of the overlay on
+`http://127.0.0.1:7317/` (port 1024–65535, 7317 by default). In OBS add a **Browser** source with
+that address and the window's size. The page shows `/frame.png`, refreshed up to ~30 times per
+second, with a transparent background if *Transparent background* is on.
+
+- It only listens on `127.0.0.1` (not reachable from other computers), only answers `GET`, and
+  rejects requests whose `Host` isn't local.
+- The image is updated when the overlay is drawn: while the window is hidden, OBS keeps the last
+  image.
+
+### History and charts
+
+*Menu › Statistics › History and charts…* opens a window with three charts:
+
+- **Record progression (per session)**: the best record reached up to each session (last 1000
+  sessions).
+- **Presses per day**: bars with the presses of each day (local time).
+- **Tapping tests**: average KPS (accent) and max KPS (grey) of each test.
+
+*Export CSV* saves `Sessions…` (start, end, duration, presses, max KPS), `Totals per key…`
+(entry, label, presses) or `Tapping…` (every test with its results). The files are UTF-8 with a
+BOM and dates in UTC, so Excel and LibreOffice open them directly.
+
+### Updates
+
+The first time KPS Counter starts with a window, it asks how to get new versions. The answer can
+be changed later in *Settings › General › Updates*:
+
+| Option | Behavior |
+|---|---|
+| Off (never ask) | It never connects. |
+| Off (ask when there is a new version) | When it starts, it checks; if there's a newer version it asks before downloading anything. |
+| On (download, ask before applying) | It downloads the new version and asks before replacing the program. |
+| Always (download, apply and restart) | It downloads, replaces and restarts by itself (also when it starts hidden with Windows). |
+
+- It looks at the latest release of `haiscs/KPS-Counter` on GitHub over HTTPS. With no
+  connection or no new version it says nothing.
+- The download is accepted only if its **SHA-256** matches the one published with the release
+  and the file is a Windows program. The current version is kept as `KPS-Counter.exe.bak` next to
+  the new one; the profiles aren't touched.
+- If something fails, nothing is replaced (or the previous version is put back), the program
+  keeps working and the details go to `update_log\log-upd-KPS-<version>` next to the `.exe`.
 
 ### Mouse
 
@@ -287,18 +425,19 @@ text in each language; adding a language = one more column and a variant in `Lan
 | `--preset <file.json>` | Opens that profile directly, without the selector. |
 | `--config <file>` | A `.json` is the same as `--preset`; an old-format `.ini` is imported as a new profile (without changing it) and opened. |
 | `--autostart` | Hidden start with Latest Config (used by *Start with Windows*). |
+| `--wait-pid <id>` | Waits (up to 15 s) for that process to end before starting; used when restarting after an update. |
 
 ## Profiles and memory
 
 **Folder**: `presets\config\` next to `KPS-Counter.exe` (portable mode). If it can't write there
 (e.g. in *Program Files*), it uses `%APPDATA%\KPS-Counter\presets\config\`. Global options live in
-`presets\settings.json`.
+`presets\settings.json`, and the copied images in `presets\assets-for-presets\`.
 
-**Contents of each `<name>.json`** (`schema_version` 3):
+**Contents of each `<name>.json`** (`schema_version` 4):
 
 ```json
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "app": "KPS Counter",
   "name": "osu!mania",
   "created_at": "2026-12-01T18:00:00Z",
@@ -320,7 +459,19 @@ text in each language; adding a language = one more column and a variant in `Lan
     "window": { "x": 200, "y": 200, "width": 420, "height": 230 },
     "show_session_stats": false,
     "autosave": { "mode": "off", "interval_ms": 1000, "unit": "s" },
-    "kps_display": { "decimals_enabled": false, "decimals": 2 }
+    "kps_display": { "decimals_enabled": false, "decimals": 2 },
+    "features": {
+      "tapping": { "seconds": 10, "bpm_factor": 15.0, "bpm_decimals": 2, "consistency": "both" },
+      "live_graph": { "enabled": false, "seconds": 20 },
+      "hold_time": false,
+      "hands": { "show": false, "marks": [ { "input": "key:0x002C", "hand": "left" } ] },
+      "heatmap": { "per_key": false, "universal": false, "fps": 10,
+                   "levels": [ { "kps": 0, "color": "#F2F4F8" }, { "kps": 8, "color": "#FFD166" } ] },
+      "record_alert": { "flash": false, "sound": false, "sound_file": "" },
+      "reset_hotkey": null,
+      "auto_switch_exe": "",
+      "images": { "background": false, "cells": false }
+    }
   },
   "memory": {
     "total_presses": 1500, "max_kps": 23, "max_kps_at": "2026-12-01T18:05:45Z",
@@ -331,7 +482,9 @@ text in each language; adding a language = one more column and a variant in `Lan
     "sessions": 3, "active_seconds": 5400,
     "first_used_at": "2026-12-01T18:00:00Z", "last_used_at": "2026-12-01T19:31:05Z",
     "history": [ { "started_at": "…", "ended_at": "…", "presses": 300, "max_kps": 19 } ],
-    "tabs": [ { "id": 1, "max_kps": 23, "max_kps_at": "…", "history": [] } ]
+    "tabs": [ { "id": 1, "max_kps": 23, "max_kps_at": "…", "history": [] } ],
+    "taps": [ { "at": "…", "seconds": 10, "presses": 120, "avg_kps": 12.0, "max_kps": 14,
+                "bpm": 180.0, "interval_sd_ms": 9.5 } ]
   }
 }
 ```
@@ -347,7 +500,12 @@ text in each language; adding a language = one more column and a variant in `Lan
 - `stats_scope` is `independent` or `shared`; `autosave.mode` is `off`, `interval` or
   `per_press`.
 - `per_key` also keeps entries that are no longer configured. `history` keeps the last 1000
-  sessions (the totals have no limit).
+  sessions and `taps` the last 1000 tapping tests (the totals have no limit).
+- `features` holds the 2.0 options (see [Settings](#settings)); a missing or invalid value takes
+  its default, like any other field.
+- `presets\settings.json` (global) also holds `auto_switch`, `obs` (`enabled`, `port`),
+  `universal_image` and `updates` (`never`, `ask`, `download`, `always`; missing until the first
+  answer).
 
 **Session vs. history**: opening a profile starts a new session; the history (`memory`) is kept
 and keeps growing. Each profile has its own memory and its own layout. Changing the list of
@@ -380,9 +538,10 @@ autosave).
   with the reason).
 - *Clear historical memory* first saves a copy `<profile>.json.cleared-<date>`.
 - *Reset preferences* and *Reset session* never clear the history.
-- **Old formats**: schema 1 and 2 files are read without losses (all their entries in one tab);
-  before rewriting them an exact copy of the original is kept (`.schema1-<date>` /
-  `.schema2-<date>`). If the profiles folder is empty, an old
+- **Old formats**: schema 1, 2 and 3 files are read without losses (schema 1 and 2: all their
+  entries in one tab; schema 3: the 2.0 options start with their defaults); before rewriting them
+  an exact copy of the original is kept (`.schema1-<date>` / `.schema2-<date>` /
+  `.schema3-<date>`). If the profiles folder is empty, an old
   `%APPDATA%\KPS-Counter\config.ini` is imported as the profile "Previous configuration" without
   changing it.
 
@@ -396,8 +555,11 @@ autosave).
   when each key was pressed.
 - Mouse: only the button and wheel flags are read; the cursor position and movements are
   thrown away. Raw Input receives a copy of the events: the game isn't affected.
-- No network, no telemetry, no services, no drivers. It starts automatically only if you turn
-  that on (a normal entry, visible in *Startup apps*).
+- No telemetry, no services, no drivers. The only connection to the internet is the
+  [update check](#updates) to GitHub, and only if you choose it (with *Off (never ask)* it never
+  connects). The [OBS output](#obs-browser-source) is a local server on `127.0.0.1`, off by
+  default. It starts automatically only if you turn that on (a normal entry, visible in *Startup
+  apps*).
 - Always visible: a window and/or tray icon, and a normal process in Task Manager. It doesn't
   ask for administrator rights.
 - Key assignment ("Add key…") captures a single press, and only after you ask for it from the
@@ -433,6 +595,13 @@ autosave).
   There's no column-count option: the width is the last column used.
 - If the process is killed, at most the presses of the last 30 s are lost (with the default
   autosave; with *After every press*, at most those waiting for the write in progress).
+- **MP4** needs Windows' Media Foundation (included in normal editions; *N* editions need the
+  *Media Feature Pack*). Videos play without sound.
+- `.ogg` sounds must be Ogg **Vorbis**; other codecs inside `.ogg` (e.g. Opus) only work if
+  Windows has a decoder for them. A `.wav` always works.
+- The OBS output only updates while the overlay is visible.
+- The automatic profile switch looks at the program in the foreground once per second, so it
+  takes 1–2 s to switch.
 
 ## License
 

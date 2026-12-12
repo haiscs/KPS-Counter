@@ -42,6 +42,12 @@ eliges tus teclas y a jugar.
 - 🗂️ admite pestañas y varias ventanas a la vez, cada una con su perfil
 - 🪟 puede quedarse encima del juego: sin bordes, con fondo transparente y dejando pasar los clics
 - 💾 guarda todo en perfiles junto al `.exe`, así que puedes llevarlo en un USB
+- 🥁 prueba de tapping con KPS medio y máximo, BPM y consistencia (ms o UR estilo osu!)
+- 📈 gráfica de KPS en vivo, duración de las long notes, balance de manos y mapa de calor
+- 🖼️ imagen de fondo y de cada tecla: PNG, JPG, GIF animado o MP4
+- 🔔 aviso de récord con un destello o tu propio sonido, y atajo para reiniciar la sesión
+- 🎥 salida para OBS (Browser Source) y cambio automático de perfil para cada juego
+- 📊 ventana de historial con gráficas y exportación a CSV
 - 🌐 interfaz en inglés y español
 
 ---
@@ -138,8 +144,11 @@ No.
 - Nunca guarda lo que escribiste ni en qué orden, solo **contadores**: totales por tecla, récords
   y duración de las sesiones.
 - Del ratón solo lee los botones y la rueda, nunca dónde está el cursor.
-- Sin conexión a internet, sin telemetría, sin servicios ni controladores. Siempre muestra una
-  ventana o un icono en la bandeja, y es un proceso normal en el Administrador de tareas.
+- Sin telemetría, sin servicios ni controladores. La única conexión a internet es la
+  comprobación opcional de actualizaciones en GitHub (la eliges la primera vez; *Desactivado
+  (nunca preguntar)* no se conecta nunca). La salida para OBS es un servidor local en
+  `127.0.0.1`, desactivado por defecto. Siempre muestra una ventana o un icono en la bandeja, y es
+  un proceso normal en el Administrador de tareas.
 
 ---
 
@@ -197,7 +206,8 @@ cargo test --workspace --release --target x86_64-pc-windows-msvc
 
 ## 📜 Licencia
 
-KPS Counter se publica con la [licencia MIT](LICENSE).
+KPS Counter se publica con la [licencia MIT](LICENSE). Las bibliotecas incluidas en el `.exe` y
+sus licencias están en [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Hecho por **Hailey_SS** ([@haiscs](https://github.com/haiscs)), con la ayuda de Claude (asistente
 de IA de Anthropic) en el código, las pruebas y la documentación.

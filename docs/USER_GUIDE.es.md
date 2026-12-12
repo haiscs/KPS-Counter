@@ -3,7 +3,7 @@
 [English](USER_GUIDE.md) · **Español**
 
 Contador de **pulsaciones por segundo (KPS)** para Windows 10/11 x64, pensado para osu!,
-osu!mania, Geometry Dash y juegos de ritmo. Un único `KPS-Counter.exe` portátil de ~1,3 MB, sin
+osu!mania, Geometry Dash y juegos de ritmo. Un único `KPS-Counter.exe` portátil de ~2,3 MB, sin
 instalación ni dependencias.
 
 Esta guía explica cómo usarlo. Para el funcionamiento interno, consulta
@@ -15,6 +15,9 @@ Esta guía explica cómo usarlo. Para el funcionamiento interno, consulta
 
 - [Funciones](#funciones)
 - [Uso](#uso) · [Menú](#menú) · [Configuración](#configuración) · [Ratón](#ratón) · [Organizar entradas](#organizar-entradas-arrastrar-y-soltar)
+  · [Prueba de tapping](#prueba-de-tapping) · [En el overlay](#en-el-overlay) · [Aviso de récord y atajo de reinicio](#aviso-de-récord-y-atajo-de-reinicio)
+  · [Imágenes y vídeo](#imágenes-y-vídeo) · [Cambio automático de perfil](#cambio-automático-de-perfil)
+  · [OBS](#obs-browser-source) · [Historial y gráficas](#historial-y-gráficas) · [Actualizaciones](#actualizaciones)
   · [Pestañas](#pestañas) · [Varias instancias](#varias-instancias) · [Ventana](#ventana)
   · [Opciones](#opciones) · [Idioma](#idioma) · [Línea de órdenes](#línea-de-órdenes)
 - [Perfiles y memoria](#perfiles-y-memoria)
@@ -33,7 +36,17 @@ Esta guía explica cómo usarlo. Para el funcionamiento interno, consulta
 - **Pestañas** con estadísticas propias y **varias instancias** a la vez, cada una con su perfil.
 - Overlay: siempre visible, sin bordes, fondo transparente, opacidad, click-through, modo
   compacto, colores, tamaño ajustable y atajo global para ocultar/mostrar (`Ctrl+Shift+K`).
-- Inicio con Windows en modo oculto, autoguardado configurable e interfaz en inglés o español.
+- **Prueba de tapping** con KPS medio y máximo, BPM, consistencia (ms o UR estilo osu!) y su
+  propio historial.
+- En el overlay: **gráfica de KPS en vivo**, **duración** de la última pulsación, **balance mano
+  izquierda/derecha** y **mapa de calor** que colorea las cifras según la velocidad.
+- **Aviso de récord** (destello y/o un sonido propio), **atajo para reiniciar la sesión**
+  opcional y **temas**.
+- **Imágenes y vídeo**: imagen de fondo y de cada tecla (PNG, JPG, GIF animado, MP4).
+- **Cambio automático de perfil** según el programa en primer plano, **salida para OBS**
+  (Browser Source), **ventana de historial** con gráficas y **exportación a CSV**.
+- Inicio con Windows en modo oculto, autoguardado configurable, **actualizaciones desde GitHub**
+  (opcionales) e interfaz en inglés o español.
 - Portátil: todo se guarda en `presets\` junto al `.exe`.
 
 ## Uso
@@ -57,12 +70,13 @@ Esta guía explica cómo usarlo. Para el funcionamiento interno, consulta
 
 | Elemento | Contenido |
 |---|---|
-| **Perfil: …** · *Cambiar de perfil…* · *Abrir otra instancia* | Guarda el perfil actual y vuelve al selector; abre otra instancia con su propio selector. |
+| **Perfil: …** · *Cambiar de perfil…* · *Renombrar perfil…* · *Abrir otra instancia* | Guarda el perfil actual y vuelve al selector; cambia el nombre del perfil (sus imágenes también se renombran; el archivo conserva su nombre); abre otra instancia con su propio selector. |
 | *Ocultar* / *Mostrar* | Igual que el atajo global. |
 | **Entradas** | *Añadir tecla…* (pulsa la tecla; Esc cancela), *Añadir botón del ratón* (MB1–MB5), *Añadir rueda del ratón* (arriba, abajo, izquierda, derecha); para cada entrada (`KEY: Z`, `MOUSE: MB4`…): *Cambiar tecla…*, *Mover a pestaña*, *Quitar*; *Restablecer entradas (Z, X)*. |
 | **Pestañas** | *Nueva pestaña…*, abrir, *Cambiar nombre…*, *Mover a la izquierda / derecha*, *Eliminar…*. |
 | **Disposición** | *Organizar arrastrando*, *Filas* / *Columnas*, *Todo en una línea*, *Una por línea*. |
-| **Estadísticas** | Resumen de la memoria histórica; *Reiniciar sesión* (conserva el histórico); *Borrar memoria histórica…* (con confirmación y copia de seguridad). |
+| **Estadísticas** | Resumen de la memoria histórica; *Historial y gráficas…* (ver [Historial y gráficas](#historial-y-gráficas)); *Reiniciar sesión* (conserva el histórico); *Borrar memoria histórica…* (con confirmación y copia de seguridad). |
+| *Prueba de tapping…* / *Cerrar la prueba de tapping* | Inicia una [prueba de tapping](#prueba-de-tapping) o cancela la que está en curso. |
 | *Abrir configuración…* | Abre la ventana de [Configuración](#configuración). |
 | *Salir* | Guarda y cierra. |
 
@@ -74,8 +88,136 @@ momento.
 | Página | Contenido |
 |---|---|
 | **Este perfil** (se guarda en el perfil) | Ventana: compacto, sin bordes, siempre visible, fondo transparente, ignorar clics del ratón, opacidad. Estadísticas: independientes por pestaña o compartidas; récord y total (predeterminado) o solo esta sesión; decimales (1, 2 o 3) con las frecuencias medidas. Autoguardado (solo al cerrar y al cambiar / con un intervalo fijo / después de cada pulsación) y su intervalo. Atajo ocultar/mostrar (*Cambiar…* y pulsa el atajo nuevo). *Restablecer las preferencias del perfil…* (conserva las estadísticas). |
-| **Colores** (se guarda en el perfil) | Fondo, texto y acento, cada uno en RGB (0–255) y en HEX (`#RRGGBB` o `#RGB`); al escribir en uno se actualizan el otro y la ventana. *Por defecto* restablece cada color. |
-| **General** (`settings.json`, para todos los perfiles) | *Idioma / Language*, *Iniciar con Windows (oculto)*, *Ocultar siempre*, botones Minimizar y Cerrar (ver [Ventana](#ventana) y [Opciones](#opciones)) y actualizaciones. |
+| **Funciones** (se guarda en el perfil) | Prueba de tapping: factor de BPM (con los ajustes 1/2 … 1/8), decimales del BPM, consistencia en ms, UR o ambas. En el overlay: gráfica en vivo y su duración (10–30 s), duración de la pulsación, balance de manos y *Mano de cada tecla…*. Mapa de calor: cifra de cada tecla, cifra grande, velocidad de transición (7–15 fps) y *Colores y niveles…*. |
+| **Extras** (se guarda en el perfil) | Aviso de récord (destello, sonido, *Archivo de sonido…*, *Probar*). Atajo para reiniciar la sesión (*Cambiar…*, *Quitar*). Programa para el cambio automático de perfil. Imagen de fondo e imagen de cada tecla. |
+| **Colores** (se guarda en el perfil) | Fondo, texto y acento, cada uno en RGB (0–255) y en HEX (`#RRGGBB` o `#RGB`); al escribir en uno se actualizan el otro y la ventana. *Por defecto* restablece cada color. *Tema* + *Aplicar tema* pone de una vez los tres colores y los del mapa de calor (Predeterminado, Medianoche, Bosque, Atardecer, Monocromo, Claro); todo sigue siendo editable. |
+| **General** (`settings.json`, para todos los perfiles) | *Idioma / Language*, *Iniciar con Windows (oculto)*, *Ocultar siempre*, botones Minimizar y Cerrar (ver [Ventana](#ventana) y [Opciones](#opciones)), [actualizaciones](#actualizaciones). Para todos los perfiles: cambio automático de perfil, salida para OBS y su puerto, imagen universal. |
+
+### Prueba de tapping
+
+*Menú › Prueba de tapping…* pide la duración en segundos (1–300; 10 por defecto). Cuentan todas
+las teclas del perfil.
+
+1. Cuenta atrás de 3 segundos y **GO!**. El tiempo empieza con tu **primera pulsación**, así no
+   se pierde el principio.
+2. Mientras dura, el overlay muestra el tiempo que queda, las pulsaciones y el KPS actual.
+3. Al terminar muestra el **KPS medio**, el **KPS máximo** (mejor ventana de 1 s), el **BPM**
+   (`KPS × factor`), las pulsaciones y la **consistencia**: la desviación típica del tiempo entre
+   pulsaciones en ms y/o el *unstable rate* (esa desviación × 10, como en osu!).
+4. El resultado **se guarda en el historial del perfil** (`memory.taps`, últimas 1000 pruebas).
+   Haz clic en el resultado para cerrarlo.
+
+Clic derecho › *Cerrar la prueba de tapping* la cancela en cualquier momento (no se guarda nada).
+El factor (15 por defecto = negras a 1/4, streams de semicorcheas) y sus decimales se ajustan en
+*Configuración › Funciones*.
+
+### En el overlay
+
+Todo desactivado por defecto, en *Configuración › Funciones*:
+
+- **Gráfica de KPS en vivo**: una línea con el KPS total de los últimos 10–30 s, muestreado 10
+  veces por segundo, en la cabecera junto a la cifra grande.
+- **Duración de la pulsación**: cada celda muestra cuánto se mantuvo su última pulsación (en ms
+  o s), útil para long notes.
+- **Balance de manos**: la barra de estado muestra `L xx % · R yy %` de las pulsaciones de la
+  sesión. Por defecto cada fila se divide en dos mitades (mitad izquierda → mano izquierda) y los
+  botones del ratón cuentan como mano derecha; *Mano de cada tecla…* fija cualquier tecla a
+  izquierda o derecha.
+- **Mapa de calor**: la cifra de cada tecla y/o la cifra grande cambian de color con el KPS en
+  vivo. Los colores se mezclan suavemente entre niveles (2–8 niveles, cada uno con su KPS y su
+  color; *Colores y niveles…*). La transición se redibuja 7–15 veces por segundo mientras el mapa
+  de calor está activo (algo más de CPU); nunca pinta encima de las imágenes: tiñe las cifras.
+
+### Aviso de récord y atajo de reinicio
+
+- **Al superar el récord** (*Configuración › Extras*): un **destello** (un marco del color de
+  acento durante 0,7 s) y/o un **sonido**. El sonido es siempre **un archivo propio**, `.wav` u
+  `.ogg` (Ogg Vorbis, decodificado por el propio KPS Counter; hasta un minuto aproximadamente).
+  *Probar* lo reproduce. Se compara con el récord que tenía el perfil al abrirlo, como mucho una
+  vez cada 1,5 s; un perfil sin récord todavía no avisa.
+- **Atajo para reiniciar la sesión** (opcional, ninguno por defecto): un atajo global como el de
+  ocultar/mostrar (con Ctrl, Alt, Mayús o Win) que hace *Estadísticas › Reiniciar sesión*. No
+  puede ser igual que el de ocultar/mostrar. Mientras se asigna un atajo, ninguno de los dos
+  actúa.
+
+### Imágenes y vídeo
+
+*Configuración › Extras › Imagen o vídeo*: PNG, JPG, GIF animado o MP4.
+
+- **Imagen de fondo**: llena la ventana detrás de todo. **Imagen de cada tecla**: llena la celda
+  de esa tecla (*Elegir la imagen de cada tecla…*). Una tecla pulsada se resalta con el color de
+  acento; el mapa de calor tiñe las cifras por encima.
+- El archivo elegido **se copia** a `presets\assets-for-presets\<perfil>-Assets\` con un nombre
+  fijo (`preset-<perfil>.<ext>` para el fondo, `preset-<perfil>-<tecla>.<ext>` para las teclas).
+  El original se puede mover o borrar después. Renombrar el perfil renombra la carpeta y los
+  archivos.
+- **Imagen universal** (*General*, para todos los perfiles): `presets\assets-for-presets\_Universal-Assets\universal.<ext>`,
+  que se usa como fondo de cualquier perfil con *Imagen de fondo* activada pero sin imagen propia.
+- Los GIF se reproducen con sus propios tiempos. El **MP4** se decodifica con Media Foundation de
+  Windows y se repite en bucle, sin sonido; al elegir uno se avisa de que un vídeo se decodifica
+  continuamente y usa más GPU y CPU (para una imagen fija es mejor un PNG). Las imágenes de más de
+  1920 px por lado (vídeo: 1280 px) se reducen al cargarlas; se aceptan archivos de hasta 512 MB.
+- Con imágenes, *Fondo transparente* sigue funcionando: el color clave solo se aplica donde no hay
+  imagen.
+
+### Cambio automático de perfil
+
+1. En cada perfil, *Configuración › Extras › Programa de este perfil*: el nombre del ejecutable
+   (por ejemplo `osu!.exe`; también vale una ruta completa, solo se guarda el nombre).
+2. Activa *Configuración › General › Cambiar de perfil automáticamente según el programa en primer
+   plano*.
+
+Cada segundo, KPS Counter mira el programa en primer plano. Cuando el mismo programa sigue delante
+durante dos comprobaciones y otro perfil de la carpeta lo tiene asociado, se abre ese perfil
+(guardando el actual). Al salir de ese programa, vuelve al perfil anterior. No cambia nada
+mientras hay una ventana o un diálogo de KPS Counter delante, mientras dura una prueba de tapping
+o si ese perfil está abierto en otra instancia.
+
+### OBS (Browser Source)
+
+*Configuración › General › Salida para OBS*: KPS Counter sirve una copia exacta del overlay en
+`http://127.0.0.1:7317/` (puerto 1024–65535, 7317 por defecto). En OBS añade una fuente
+**Navegador** con esa dirección y el tamaño de la ventana. La página muestra `/frame.png`,
+refrescada hasta ~30 veces por segundo, con fondo transparente si *Fondo transparente* está
+activado.
+
+- Solo escucha en `127.0.0.1` (no se puede acceder desde otros equipos), solo responde a `GET` y
+  rechaza las peticiones cuyo `Host` no sea local.
+- La imagen se actualiza cuando se dibuja el overlay: con la ventana oculta, OBS conserva la última
+  imagen.
+
+### Historial y gráficas
+
+*Menú › Estadísticas › Historial y gráficas…* abre una ventana con tres gráficas:
+
+- **Evolución del récord (por sesión)**: el mejor récord alcanzado hasta cada sesión (últimas 1000
+  sesiones).
+- **Pulsaciones por día**: barras con las pulsaciones de cada día (hora local).
+- **Pruebas de tapping**: KPS medio (acento) y KPS máximo (gris) de cada prueba.
+
+*Exportar CSV* guarda `Sesiones…` (inicio, fin, duración, pulsaciones, KPS máximo), `Totales por
+tecla…` (entrada, etiqueta, pulsaciones) o `Tapping…` (cada prueba con sus resultados). Los
+archivos van en UTF-8 con BOM y fechas en UTC, así Excel y LibreOffice los abren directamente.
+
+### Actualizaciones
+
+La primera vez que KPS Counter se inicia con ventana, pregunta cómo recibir las versiones nuevas.
+La respuesta se puede cambiar después en *Configuración › General › Actualizaciones*:
+
+| Opción | Comportamiento |
+|---|---|
+| Desactivado (nunca preguntar) | Nunca se conecta. |
+| Desactivado (preguntar si hay versión nueva) | Al iniciarse comprueba; si hay una versión más nueva, pregunta antes de descargar nada. |
+| Activado (descargar y preguntar antes de aplicar) | Descarga la versión nueva y pregunta antes de sustituir el programa. |
+| Siempre (descargar, aplicar y reiniciar) | Descarga, sustituye y se reinicia solo (también cuando se inicia oculto con Windows). |
+
+- Consulta la última release de `haiscs/KPS-Counter` en GitHub por HTTPS. Sin conexión o sin
+  versión nueva no dice nada.
+- La descarga solo se acepta si su **SHA-256** coincide con el publicado en la release y el
+  archivo es un programa de Windows. La versión actual se conserva como `KPS-Counter.exe.bak`
+  junto a la nueva; los perfiles no se tocan.
+- Si algo falla, no se sustituye nada (o se vuelve a poner la versión anterior), el programa sigue
+  funcionando y los detalles quedan en `update_log\log-upd-KPS-<versión>` junto al `.exe`.
 
 ### Ratón
 
@@ -288,18 +430,20 @@ texto en cada idioma; añadir un idioma = una columna más y una variante en `La
 | `--preset <archivo.json>` | Abre ese perfil directamente, sin selector. |
 | `--config <archivo>` | Un `.json` equivale a `--preset`; un `.ini` del formato antiguo se importa como perfil nuevo (sin modificarlo) y se abre. |
 | `--autostart` | Arranque oculto con Latest Config (lo usa *Iniciar con Windows*). |
+| `--wait-pid <id>` | Espera (hasta 15 s) a que termine ese proceso antes de arrancar; se usa al reiniciar tras una actualización. |
 
 ## Perfiles y memoria
 
 **Carpeta**: `presets\config\` junto a `KPS-Counter.exe` (modo portátil). Si ahí no se puede
 escribir (p. ej. en *Archivos de programa*), se usa `%APPDATA%\KPS-Counter\presets\config\`. Las
-opciones globales están en `presets\settings.json`.
+opciones globales están en `presets\settings.json`, y las imágenes copiadas en
+`presets\assets-for-presets\`.
 
-**Contenido de cada `<nombre>.json`** (`schema_version` 3):
+**Contenido de cada `<nombre>.json`** (`schema_version` 4):
 
 ```json
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "app": "KPS Counter",
   "name": "osu!mania",
   "created_at": "2026-12-01T18:00:00Z",
@@ -321,7 +465,19 @@ opciones globales están en `presets\settings.json`.
     "window": { "x": 200, "y": 200, "width": 420, "height": 230 },
     "show_session_stats": false,
     "autosave": { "mode": "off", "interval_ms": 1000, "unit": "s" },
-    "kps_display": { "decimals_enabled": false, "decimals": 2 }
+    "kps_display": { "decimals_enabled": false, "decimals": 2 },
+    "features": {
+      "tapping": { "seconds": 10, "bpm_factor": 15.0, "bpm_decimals": 2, "consistency": "both" },
+      "live_graph": { "enabled": false, "seconds": 20 },
+      "hold_time": false,
+      "hands": { "show": false, "marks": [ { "input": "key:0x002C", "hand": "left" } ] },
+      "heatmap": { "per_key": false, "universal": false, "fps": 10,
+                   "levels": [ { "kps": 0, "color": "#F2F4F8" }, { "kps": 8, "color": "#FFD166" } ] },
+      "record_alert": { "flash": false, "sound": false, "sound_file": "" },
+      "reset_hotkey": null,
+      "auto_switch_exe": "",
+      "images": { "background": false, "cells": false }
+    }
   },
   "memory": {
     "total_presses": 1500, "max_kps": 23, "max_kps_at": "2026-12-01T18:05:45Z",
@@ -332,7 +488,9 @@ opciones globales están en `presets\settings.json`.
     "sessions": 3, "active_seconds": 5400,
     "first_used_at": "2026-12-01T18:00:00Z", "last_used_at": "2026-12-01T19:31:05Z",
     "history": [ { "started_at": "…", "ended_at": "…", "presses": 300, "max_kps": 19 } ],
-    "tabs": [ { "id": 1, "max_kps": 23, "max_kps_at": "…", "history": [] } ]
+    "tabs": [ { "id": 1, "max_kps": 23, "max_kps_at": "…", "history": [] } ],
+    "taps": [ { "at": "…", "seconds": 10, "presses": 120, "avg_kps": 12.0, "max_kps": 14,
+                "bpm": 180.0, "interval_sd_ms": 9.5 } ]
   }
 }
 ```
@@ -347,7 +505,12 @@ opciones globales están en `presets\settings.json`.
   `layout.orientation` es `rows` (líneas = filas) o `columns` (líneas = columnas).
 - `stats_scope` es `independent` o `shared`; `autosave.mode` es `off`, `interval` o `per_press`.
 - `per_key` conserva también entradas que ya no están configuradas. `history` guarda las últimas
-  1000 sesiones (los totales no tienen límite).
+  1000 sesiones y `taps` las últimas 1000 pruebas de tapping (los totales no tienen límite).
+- `features` contiene las opciones de la 2.0 (ver [Configuración](#configuración)); un valor que
+  falta o no es válido toma su valor predeterminado, como cualquier otro campo.
+- `presets\settings.json` (global) guarda además `auto_switch`, `obs` (`enabled`, `port`),
+  `universal_image` y `updates` (`never`, `ask`, `download`, `always`; no existe hasta la primera
+  respuesta).
 
 **Sesión frente a histórico**: al abrir un perfil empieza una sesión nueva; el histórico
 (`memory`) se conserva y crece. Cada perfil tiene su propia memoria y su propia distribución.
@@ -381,9 +544,10 @@ autoguardado predeterminado).
   el selector, con el motivo).
 - *Borrar memoria histórica* guarda antes una copia `<perfil>.json.cleared-<fecha>`.
 - *Restablecer preferencias* y *Reiniciar sesión* nunca borran el histórico.
-- **Formatos antiguos**: los archivos de los esquemas 1 y 2 se leen sin pérdidas (todas sus
-  entradas en una pestaña); antes de reescribirlos se guarda una copia exacta del original
-  (`.schema1-<fecha>` / `.schema2-<fecha>`). Si la carpeta de perfiles está vacía, un antiguo
+- **Formatos antiguos**: los archivos de los esquemas 1, 2 y 3 se leen sin pérdidas (esquemas 1
+  y 2: todas sus entradas en una pestaña; esquema 3: las opciones de la 2.0 empiezan con sus
+  valores predeterminados); antes de reescribirlos se guarda una copia exacta del original
+  (`.schema1-<fecha>` / `.schema2-<fecha>` / `.schema3-<fecha>`). Si la carpeta de perfiles está vacía, un antiguo
   `%APPDATA%\KPS-Counter\config.ini` se importa como perfil «Configuración anterior» sin
   modificarlo.
 
@@ -397,7 +561,10 @@ autoguardado predeterminado).
   Nunca qué se escribió ni cuándo se pulsó cada tecla.
 - Ratón: solo se leen los indicadores de botones y rueda; la posición y los movimientos del cursor
   se descartan. Raw Input recibe una copia de los eventos: el juego no se ve afectado.
-- Sin red, sin telemetría, sin servicios, sin controladores. Inicio automático solo si el usuario
+- Sin telemetría, sin servicios, sin controladores. La única conexión a internet es la
+  [comprobación de actualizaciones](#actualizaciones) en GitHub, y solo si la eliges (con
+  *Desactivado (nunca preguntar)* nunca se conecta). La [salida para OBS](#obs-browser-source) es
+  un servidor local en `127.0.0.1`, desactivado por defecto. Inicio automático solo si el usuario
   lo activa (entrada normal y visible en *Aplicaciones de arranque*).
 - Siempre visible: ventana y/o icono en la bandeja, y proceso normal en el Administrador de
   tareas. No pide permisos de administrador.
@@ -436,6 +603,13 @@ autoguardado predeterminado).
 - Si el proceso se termina a la fuerza, se pierden como mucho las pulsaciones de los últimos 30 s
   (con el autoguardado predeterminado; con *Después de cada pulsación*, como mucho las que
   esperaban a la escritura en curso).
+- El **MP4** necesita Media Foundation de Windows (incluido en las ediciones normales; las
+  ediciones *N* necesitan el *Media Feature Pack*). Los vídeos se reproducen sin sonido.
+- Los sonidos `.ogg` deben ser Ogg **Vorbis**; otros códecs dentro de un `.ogg` (p. ej. Opus) solo
+  funcionan si Windows tiene un decodificador para ellos. Un `.wav` funciona siempre.
+- La salida para OBS solo se actualiza mientras el overlay está visible.
+- El cambio automático de perfil mira el programa en primer plano una vez por segundo, así que
+  tarda 1–2 s en cambiar.
 
 ## Licencia
 

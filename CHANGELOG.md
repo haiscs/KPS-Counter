@@ -6,18 +6,44 @@ All notable changes to KPS Counter. Versions follow [Semantic Versioning](https:
 
 ### Added
 
-- **Open Settings** window with every preference, in three pages: *This profile* (window
-  options, statistics, decimals, autosave, shortcut), *Colors* and *General* (language, start
-  with Windows, window buttons, updates). Changes apply immediately.
+- **Open Settings** window with every preference, in five pages: *This profile* (window
+  options, statistics, decimals, autosave, shortcut), *Features*, *Extras*, *Colors* and
+  *General* (language, start with Windows, window buttons, updates, options for every profile).
+  Changes apply immediately.
 - Colors are edited in RGB (0–255) and HEX (`#RRGGBB` or `#RGB`) at the same time: typing in one
-  updates the other and the window.
-- Updates preference (off, ask, download and ask, always), saved in `settings.json`.
+  updates the other and the window. **Themes** (Default, Midnight, Forest, Sunset, Monochrome,
+  Light) set the three colors and the heatmap colors at once.
+- **Tapping test** (*Tapping test…* in the menu): 1–300 s, a 3-second countdown, the time starts
+  with the first press; average and max KPS, BPM (configurable factor and decimals), consistency
+  in ms and/or osu!-style UR. Every result is saved in the profile.
+- On the overlay: **live KPS graph** (10–30 s), **hold time** of the last press in each cell,
+  **left/right hand balance** (with *Hand of each key…*) and a **heatmap** that colors the
+  per-key numbers and/or the big number by live KPS, with 2–8 editable levels.
+- **Record alert**: a flash and/or your own `.wav` or `.ogg` sound when the record is beaten.
+- Optional global **shortcut to reset the session**.
+- **Images and video**: background and per-key images (PNG, JPG, animated GIF, MP4), copied to
+  `presets\assets-for-presets\`, plus a universal background image for every profile.
+- **Automatic profile switch** by the program in the foreground, going back to the previous
+  profile when leaving it.
+- **OBS output**: a local Browser Source on `http://127.0.0.1:7317/` with an exact copy of the
+  overlay (transparent background supported).
+- **History and charts** window (record progression, presses per day, tapping tests) with **CSV
+  export** of sessions, totals per key and tapping tests.
+- **Rename profile…** in the menu (its images are renamed too).
+- **Updates** from GitHub Releases: asked the first time; off, ask, download and ask, or always.
+  The download must match the published SHA-256; the previous version is kept as
+  `KPS-Counter.exe.bak` and failures are logged in `update_log\`.
+- `THIRD-PARTY-NOTICES.md` with the libraries included in the `.exe` and their licenses.
 
 ### Changed
 
-- The right-click menu keeps the most used items (profile, entries, tabs, layout, statistics);
-  the rest of the options moved to the Settings window.
+- The right-click menu keeps the most used items (profile, entries, tabs, layout, statistics,
+  tapping test); the rest of the options moved to the Settings window.
 - Resetting a profile's preferences now asks for confirmation.
+- Profiles use schema 4 (new `configuration.features` and `memory.taps`). Schema 3 files are
+  read without losses, and a copy of the original is kept before rewriting them.
+- While a shortcut is being assigned, the hide/show and reset shortcuts don't act, so the new
+  combination can be pressed.
 
 ## [1.1.2] — 2026-12-11
 
