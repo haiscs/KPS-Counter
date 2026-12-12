@@ -58,6 +58,13 @@ fn main() {
             Some("--config") => config_arg = value(),
             // Inicio automático con Windows (ver `startup`): oculto y con «Latest Config».
             Some(kps_counter::startup::AUTOSTART_ARG) => autostart = true,
+            // Relanzado tras una actualización: espera a que termine la versión anterior (que
+            // tenía abierto el perfil) antes de abrir nada.
+            Some(kps_counter::updater::WAIT_PID_ARG) => {
+                if let Some(pid) = args.next().and_then(|v| v.to_str()?.parse().ok()) {
+                    kps_counter::updater::wait_for_pid(pid);
+                }
+            }
             _ => {}
         }
     }

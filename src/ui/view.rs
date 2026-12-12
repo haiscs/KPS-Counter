@@ -49,7 +49,9 @@ impl App {
                 .view_tab(&self.view_keys, self.active_tab_id(), now)
         } else {
             let v = self.shared.view(&self.view_keys, now);
-            self.note_record(v.0.max_kps.max(self.active.run.committed.max_kps));
+            let run_max = v.0.max_kps.max(self.active.run.committed.max_kps);
+            self.note_record(run_max);
+            self.fx_check_record(run_max);
             v
         };
         let (snapshot, header_words) = if self.config.show_session_stats {
@@ -60,6 +62,7 @@ impl App {
                 [tr(T::HeaderRecord), tr(T::HeaderTotal)],
             )
         };
+        self.fx_prepare(now, &snapshot);
         let capture_ok = self.capture.is_some() && self.shared.active.load(Ordering::Acquire);
         let status = match self.binding {
             Some(_) => Status::Binding(&self.bind_prompt),
@@ -94,6 +97,7 @@ impl App {
             };
             format_kps(value, self.config.kps_display.decimals)
         });
+        let cells = self.fx.cell_frames();
         let view = View {
             kps_text: kps_text.as_deref(),
             snapshot: &snapshot,
@@ -112,8 +116,11 @@ impl App {
             edit: self.edit,
             drag,
             device_kps,
+            extras: self.fx.extras(&self.config, &cells),
         };
         self.renderer.paint(hdc, client.right, client.bottom, &view);
+        drop(cells);
+        self.fx_after_paint();
 
         // Programa el repintado para el instante en que caduca la pulsación más antigua (nunca
         // antes de MIN_FRAME: en una ráfaga caducan pulsaciones cada milisegundo y se agrupan).
@@ -143,6 +150,7 @@ impl App {
         unsafe { ShowWindow(self.hwnd, if visible { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
         // Oculta: el temporizador de 1 ms se detiene (no hay nada que dibujar).
         self.sync_runtime(true);
+        self.fx_sync();
     }
 
     /// Recalcula la vista de la pestaña activa (entradas, líneas, nombres) y las etiquetas en el
@@ -168,6 +176,7 @@ impl App {
             .map(|&k| win::input_description(k))
             .collect();
         self.labels_wide = self.labels.iter().map(|l| wide_no_nul(l)).collect();
+        self.fx_reload_media(false);
         invalidate(self.hwnd);
     }
 
@@ -327,6 +336,7 @@ impl App {
                     .push(tr(T::ErrPrecisionTimer).to_owned()),
             }
         }
+        self.fx_sync();
         invalidate(self.hwnd);
     }
 
@@ -405,8 +415,28 @@ impl App {
                 u32::from(hk.vk),
             ) != 0
         };
+        self.register_reset_hotkey();
         self.refresh_hint();
         self.hotkey_ok
+    }
+
+    /// Atajo opcional para reiniciar la sesión. Devuelve `false` si otro programa ya lo usa.
+    pub(super) fn register_reset_hotkey(&mut self) -> bool {
+        // SAFETY: atajo asociado a la ventana propia; Unregister de un id no registrado no falla.
+        unsafe {
+            UnregisterHotKey(self.hwnd, features::RESET_HOTKEY_ID);
+            match self.config.features.reset_hotkey {
+                Some(hk) => {
+                    RegisterHotKey(
+                        self.hwnd,
+                        features::RESET_HOTKEY_ID,
+                        hk.mods | MOD_NOREPEAT,
+                        u32::from(hk.vk),
+                    ) != 0
+                }
+                None => true,
+            }
+        }
     }
 
     pub(super) fn remember_geometry(&mut self) {
@@ -432,12 +462,18 @@ impl App {
         // Primero se detienen los temporizadores propios (ya no se pide nada a la ventana).
         self.precision = None;
         self.autosave_ticker = None;
+        // Servidor para OBS, vídeos e imágenes: se detienen y liberan aquí.
+        self.fx = features::Fx::default();
         self.remember_geometry();
         self.save_now();
         self.tray.remove(self.hwnd);
         // SAFETY: recursos asociados a la ventana propia.
         unsafe {
             UnregisterHotKey(self.hwnd, HOTKEY_ID);
+            UnregisterHotKey(self.hwnd, features::RESET_HOTKEY_ID);
+            KillTimer(self.hwnd, features::TIMER_FEATURES);
+            KillTimer(self.hwnd, features::TIMER_MEDIA);
+            KillTimer(self.hwnd, features::TIMER_AUTO);
             KillTimer(self.hwnd, TIMER_DECAY);
             KillTimer(self.hwnd, TIMER_FRAME);
             KillTimer(self.hwnd, TIMER_SAVE);

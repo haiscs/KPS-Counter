@@ -45,6 +45,11 @@ pub const CMD_KPS_DECIMALS: u32 = 185;
 pub const CMD_KPS_DECIMALS_BASE: u32 = 185;
 pub const CMD_NEW_INSTANCE: u32 = 190;
 pub const CMD_OPEN_SETTINGS: u32 = 191;
+pub const CMD_TAP_TEST: u32 = 192;
+pub const CMD_TAP_CANCEL: u32 = 193;
+pub const CMD_HISTORY_WINDOW: u32 = 194;
+pub const CMD_RESET_HOTKEY_BIND: u32 = 195;
+pub const CMD_RENAME_PRESET: u32 = 196;
 pub const CMD_EXIT: u32 = 199;
 /// + índice de la entrada en la lista completa de la instancia.
 pub const CMD_KEY_CHANGE_BASE: u32 = 200;
@@ -145,6 +150,8 @@ pub struct MenuState<'a> {
     pub preset_name: &'a str,
     /// Resumen de la memoria histórica (líneas informativas, no seleccionables).
     pub memory_summary: &'a [String],
+    /// Hay una prueba de tapping en marcha (o su resultado en pantalla).
+    pub tap_active: bool,
 }
 
 /// Submenú «Mover a la pestaña ▸» de una entrada (`flat`: índice en `config.keys`).
@@ -172,6 +179,12 @@ pub fn build(s: &MenuState) -> PopupMenu {
     menu.item(
         CMD_SWITCH_PRESET,
         tr(T::MenuSwitchPreset),
+        false,
+        !s.binding,
+    );
+    menu.item(
+        CMD_RENAME_PRESET,
+        tr(T::MenuRenamePreset),
         false,
         !s.binding,
     );
@@ -343,9 +356,21 @@ pub fn build(s: &MenuState) -> PopupMenu {
         stats.item(0, line, false, false);
     }
     stats.separator();
+    stats.item(CMD_HISTORY_WINDOW, tr(T::MenuHistoryWindow), false, true);
+    stats.separator();
     stats.item(CMD_RESET_STATS, tr(T::MenuResetSession), false, true);
     stats.item(CMD_CLEAR_MEMORY, tr(T::MenuClearMemory), false, true);
     menu.submenu(tr(T::MenuStatistics), stats);
+    if s.tap_active {
+        menu.item(CMD_TAP_CANCEL, tr(T::MenuTapCancel), false, true);
+    } else {
+        menu.item(
+            CMD_TAP_TEST,
+            tr(T::MenuTapTest),
+            false,
+            s.capture_ok && !s.binding,
+        );
+    }
     menu.separator();
     menu.item(CMD_OPEN_SETTINGS, tr(T::MenuOpenSettings), false, true);
     menu.separator();

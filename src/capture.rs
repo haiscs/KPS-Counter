@@ -86,6 +86,19 @@ pub struct Shared {
     /// Autoguardado por pulsación activo: cada pulsación contabilizada se entrega a
     /// [`Callbacks::on_press`] (desactivado por defecto).
     pub press_autosave: AtomicBool,
+    /// Duración de las pulsaciones y prueba de tapping en curso (2.0.0).
+    extras: Mutex<Extras>,
+}
+
+/// Datos de las funciones 2.0.0 que necesitan la marca de tiempo exacta de cada evento.
+#[derive(Default)]
+struct Extras {
+    /// Instante en que se pulsó cada entrada que sigue pulsada.
+    down: Vec<(KeyId, Instant)>,
+    /// Duración de la última pulsación terminada de cada entrada (ms).
+    last_hold: Vec<(KeyId, u64)>,
+    /// Prueba de tapping en curso (recibe todas las pulsaciones del perfil).
+    tap: Option<crate::tapping::TapTest>,
 }
 
 impl Shared {
@@ -102,6 +115,57 @@ impl Shared {
             mouse_active: AtomicBool::new(false),
             ignore_own_windows: AtomicBool::new(true),
             press_autosave: AtomicBool::new(false),
+            extras: Mutex::new(Extras::default()),
+        }
+    }
+
+    fn extras(&self) -> MutexGuard<'_, Extras> {
+        self.extras.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Duración (ms) de la última pulsación de cada entrada de `order` (`None` = todavía ninguna;
+    /// la rueda no tiene duración).
+    pub fn holds(&self, order: &[KeyId]) -> Vec<Option<u64>> {
+        let e = self.extras();
+        order
+            .iter()
+            .map(|k| e.last_hold.iter().find(|(x, _)| x == k).map(|&(_, ms)| ms))
+            .collect()
+    }
+
+    /// Empieza una prueba de tapping (sustituye a la que hubiese).
+    pub fn start_tap(&self, settings: crate::tapping::TapSettings, now: Instant) {
+        self.extras().tap = Some(crate::tapping::TapTest::start(settings, now));
+    }
+
+    /// Termina la prueba en curso (o retira su resultado).
+    pub fn stop_tap(&self) -> Option<crate::tapping::TapTest> {
+        self.extras().tap.take()
+    }
+
+    /// Acceso a la prueba en curso (`None` si no hay ninguna).
+    pub fn with_tap<R>(&self, f: impl FnOnce(&mut crate::tapping::TapTest) -> R) -> Option<R> {
+        self.extras().tap.as_mut().map(f)
+    }
+
+    /// Registra el principio o el final de una pulsación (hilo de captura).
+    fn note_event(&self, key: KeyId, down: bool, count: u32, at: Instant) {
+        let mut e = self.extras();
+        if down {
+            if !key.is_wheel() {
+                e.down.retain(|(k, _)| *k != key);
+                e.down.push((key, at));
+            }
+            if let Some(tap) = e.tap.as_mut() {
+                for _ in 0..count {
+                    tap.press(at);
+                }
+            }
+        } else if let Some(i) = e.down.iter().position(|(k, _)| *k == key) {
+            let (_, start) = e.down.swap_remove(i);
+            let ms = at.saturating_duration_since(start).as_millis() as u64;
+            e.last_hold.retain(|(k, _)| *k != key);
+            e.last_hold.push((key, ms));
         }
     }
 
@@ -573,6 +637,9 @@ impl State {
     fn apply(&mut self, event: KeyEvent, count: u32, now: Instant) {
         match self.filter.on_key(event, now) {
             Outcome::Press(slot) => {
+                if let Some(&key) = self.filter.keys().get(slot) {
+                    self.shared.note_event(key, true, count, now);
+                }
                 {
                     let per_press = self.shared.press_autosave.load(Ordering::Acquire);
                     let mut stats = self.shared.stats();
@@ -586,7 +653,12 @@ impl State {
                 }
                 self.publish();
             }
-            Outcome::Release(_) => self.publish(),
+            Outcome::Release(slot) => {
+                if let Some(&key) = self.filter.keys().get(slot) {
+                    self.shared.note_event(key, false, 1, now);
+                }
+                self.publish();
+            }
             Outcome::Repeat(_) | Outcome::Ignored => {}
         }
     }

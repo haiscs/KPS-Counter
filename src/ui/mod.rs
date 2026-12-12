@@ -22,11 +22,17 @@
 //! - `profile`: perfil activo y guardado (normal y por pulsación), cambio de perfil.
 //! - `view`: pintado, estilos de ventana, visibilidad y funciones en tiempo de ejecución.
 //! - `settings`: ventana «Open Settings» (todas las preferencias, aplicadas al momento).
+//! - `features`: funciones de la 2.0.0 en el overlay (gráfica, mapa de calor, tapping, imágenes,
+//!   OBS, cambio automático de perfil…); `history`: ventana de historial con gráficas y CSV;
+//!   `form`: formulario genérico de lista + controles.
 //! - `render`, `menu`, `selector`, `prompt`, `interval`, `tray`: dibujo GDI, construcción de
 //!   menús, selector de perfiles, cuadros de texto, diálogo de intervalo e icono de la bandeja.
 
 mod arrange;
 mod commands;
+mod features;
+mod form;
+mod history;
 mod interval;
 mod menu;
 mod profile;
@@ -35,6 +41,7 @@ mod render;
 mod selector;
 mod settings;
 mod tray;
+mod updates;
 mod view;
 mod window;
 
@@ -118,6 +125,8 @@ enum BindTarget {
     AddKeyAt(usize, usize),
     ReplaceKey(usize),
     Hotkey,
+    /// Atajo para reiniciar la sesión (2.0.0).
+    ResetHotkey,
 }
 
 /// Preset abierto y contabilidad de la sesión actual frente a su memoria histórica (ver
@@ -231,6 +240,8 @@ struct App {
     meter: Option<(Instant, u64, u64)>,
     /// Frecuencias medidas en la última muestra: (cálculo Hz, dibujo fps).
     measured: Option<(f64, f64)>,
+    /// Estado de las funciones de la 2.0.0 (ver `features`).
+    fx: features::Fx,
 }
 
 /// Actualización del KPS con decimales a 1000 Hz en un hilo propio: calcula la estimación cada
@@ -433,10 +444,13 @@ pub fn run(
         paints: 0,
         meter: None,
         measured: None,
+        fx: features::Fx::default(),
     };
+    app.fx.globals = crate::settings::load(&app.settings_path);
     app.refresh_labels();
     app.apply_window_style();
     app.register_hotkey();
+    app.fx_preset_opened();
     app.tray.set_window_icons(hwnd);
     app.tray.add(hwnd, WM_APP_TRAY, &app.active.name);
     // La sesión queda registrada en el archivo desde el primer momento (nº de sesiones, último
@@ -467,6 +481,13 @@ pub fn run(
             if let Some(text) = capture_notice {
                 win::message_box(hwnd, &text, MB_ICONERROR);
             }
+        }
+        // Actualizaciones: pregunta de la primera apertura y comprobación en segundo plano.
+        updates::startup(hwnd, start_hidden);
+        // Avisos de las funciones (imágenes, OBS…) reunidos al arrancar.
+        if !start_hidden {
+            let notice = with_app(|app| app.take_pending_notice()).flatten();
+            notify(hwnd, notice);
         }
         let mut msg: MSG = zeroed();
         loop {

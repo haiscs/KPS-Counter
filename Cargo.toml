@@ -34,6 +34,10 @@ path = "src/main.rs"
 # Motor KPS, estadísticas, distribución, pestañas, configuración y perfiles JSON (sin Win32).
 kps-core = { path = "kps-core" }
 
+# Decodificador Ogg Vorbis en Rust puro para el sonido del aviso de récord (`.ogg`): Windows no
+# trae uno utilizable desde aplicaciones de escritorio en todos los equipos.
+lewton = "0.10"
+
 # Enlaces FFI sin coste en tiempo de ejecución a la API de Windows.
 # `windows-sys` (y no `windows`) porque solo expone declaraciones `extern`, compila rápido y no
 # añade abstracciones COM ni asignaciones.
@@ -45,6 +49,7 @@ features = [
     "Win32_Security",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_Time",
     "Win32_UI_Controls",
@@ -53,6 +58,7 @@ features = [
     "Win32_UI_Input",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
+    "Win32_Networking_WinHttp",
     "Win32_UI_WindowsAndMessaging",
 ]
 

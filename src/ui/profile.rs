@@ -282,9 +282,33 @@ impl App {
         self.register_hotkey();
         self.quiet_start = false;
         let notice = self.keys_changed();
+        self.fx_preset_opened();
         // Preferencias de autoguardado y visualización del preset recién cargado.
         self.sync_runtime(true);
         notice.or_else(|| self.take_pending_notice())
+    }
+
+    /// Cambia el nombre del preset abierto. El archivo conserva su ruta (el bloqueo de instancia
+    /// depende de ella); cambian el nombre guardado dentro y la carpeta de imágenes del perfil
+    /// (`assets-for-presets\<Nombre>-Assets` y sus archivos `preset-<Nombre>…`).
+    pub(super) fn rename_preset(&mut self, name: &str) -> Option<String> {
+        let name = name.trim();
+        if name.is_empty() || name == self.active.name {
+            return None;
+        }
+        let old = std::mem::replace(&mut self.active.name, name.to_owned());
+        let moved =
+            crate::assets::rename_preset(&crate::assets::root_for(&self.presets_dir), &old, name);
+        let title = window_title(&self.active.name);
+        // SAFETY: ventana propia; cadena terminada en NUL.
+        unsafe { SetWindowTextW(self.hwnd, title.as_ptr()) };
+        self.tray.set_preset(self.hwnd, &self.active.name);
+        self.fx_reload_media(true);
+        let saved = self.persist();
+        match moved {
+            Ok(()) => saved,
+            Err(e) => Some(trf(T::RenameAssetsError, &[&old, &e])),
+        }
     }
 
     /// Borra la memoria histórica del preset actual (tras confirmarlo el usuario). Antes guarda

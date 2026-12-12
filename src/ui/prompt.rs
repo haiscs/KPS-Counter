@@ -24,11 +24,15 @@ const IDOK_: i32 = 1;
 const IDCANCEL_: i32 = 2;
 const EM_LIMITTEXT_: u32 = 0x00C5;
 
+/// Comprobación del texto antes de aceptarlo (`Err` = mensaje que se muestra).
+type Validator = Box<dyn Fn(&str) -> Result<(), String>>;
+
 struct State {
     text: HWND,
     error: HWND,
     result: Option<String>,
     done: bool,
+    validate: Validator,
 }
 
 thread_local! {
@@ -44,6 +48,25 @@ fn get_text(hwnd: HWND) -> String {
 
 /// Pide un texto (modal respecto a `owner`). `None` si se canceló.
 pub fn ask(owner: HWND, title: &str, label: &str, initial: &str) -> Option<String> {
+    ask_with(
+        owner,
+        title,
+        label,
+        initial,
+        MAX_TAB_NAME,
+        Box::new(|_| Ok(())),
+    )
+}
+
+/// Como [`ask`], con longitud máxima y una comprobación propia (p. ej. un número en un rango).
+pub fn ask_with(
+    owner: HWND,
+    title: &str,
+    label: &str,
+    initial: &str,
+    limit: usize,
+    validate: Validator,
+) -> Option<String> {
     let class = wide(CLASS_NAME);
     let title = wide(&format!("{APP_NAME} — {title}"));
     // SAFETY: registro de clase, creación de ventanas y bucle de mensajes con estructuras y
@@ -126,7 +149,7 @@ pub fn ask(owner: HWND, title: &str, label: &str, initial: &str) -> Option<Strin
             (14, 34, 316, 24),
             ID_TEXT,
         );
-        SendMessageW(text, EM_LIMITTEXT_, MAX_TAB_NAME, 0);
+        SendMessageW(text, EM_LIMITTEXT_, limit, 0);
         let error = child("STATIC", "", 0, 0, (14, 64, 320, 18), ID_ERROR);
         child(
             "BUTTON",
@@ -150,6 +173,7 @@ pub fn ask(owner: HWND, title: &str, label: &str, initial: &str) -> Option<Strin
                 error,
                 result: None,
                 done: false,
+                validate,
             })
         });
         if !owner.is_null() {
@@ -198,8 +222,13 @@ fn finish(accept: bool) {
             return;
         }
         let text = get_text(s.text).trim().to_owned();
-        if text.is_empty() {
-            let msg = wide(tr(T::NameEmpty));
+        let problem = if text.is_empty() {
+            Some(tr(T::NameEmpty).to_owned())
+        } else {
+            (s.validate)(&text).err()
+        };
+        if let Some(problem) = problem {
+            let msg = wide(&problem);
             // SAFETY: control propio; cadena terminada en NUL.
             unsafe {
                 SetWindowTextW(s.error, msg.as_ptr());

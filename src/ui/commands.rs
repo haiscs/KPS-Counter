@@ -99,6 +99,71 @@ pub(super) fn dispatch(hwnd: HWND, cmd: u32) {
         CMD_BG_COLOR | CMD_TEXT_COLOR | CMD_ACCENT_COLOR => pick_color(hwnd, cmd),
         CMD_SWITCH_PRESET => switch_preset(hwnd),
         CMD_OPEN_SETTINGS => settings::open(hwnd),
+        CMD_HISTORY_WINDOW => history::open(hwnd),
+        CMD_RENAME_PRESET => {
+            let Some((current, dir)) =
+                with_app(|app| (app.active.name.clone(), app.presets_dir.clone()))
+            else {
+                return;
+            };
+            let taken_by_other = move |name: &str| {
+                name.trim().to_lowercase() != current.to_lowercase()
+                    && preset::Catalog::scan(&dir).name_taken(name)
+            };
+            let Some(old) = with_app(|app| app.active.name.clone()) else {
+                return;
+            };
+            let answer = prompt::ask_with(
+                hwnd,
+                tr(T::RenamePresetTitle),
+                tr(T::RenamePresetLabel),
+                &old,
+                60,
+                Box::new(move |name| {
+                    if taken_by_other(name) {
+                        Err(trf(T::SelNameTaken, &[&name]))
+                    } else {
+                        Ok(())
+                    }
+                }),
+            );
+            if let Some(name) = answer {
+                let notice = with_app(|app| app.rename_preset(&name)).flatten();
+                notify(hwnd, notice);
+            }
+        }
+        CMD_TAP_CANCEL => {
+            with_app(|app| app.fx_stop_tap());
+        }
+        CMD_TAP_TEST => {
+            let Some(seconds) = with_app(|app| app.config.features.tapping.seconds) else {
+                return;
+            };
+            let label = trf(
+                T::TapDurationLabel,
+                &[&crate::tapping::MIN_SECONDS, &crate::tapping::MAX_SECONDS],
+            );
+            let answer = prompt::ask_with(
+                hwnd,
+                tr(T::TapTitle),
+                &label,
+                &seconds.to_string(),
+                3,
+                Box::new(|text| {
+                    crate::tapping::parse_seconds(text)
+                        .map(|_| ())
+                        .map_err(|_| {
+                            trf(
+                                T::TapDurationInvalid,
+                                &[&crate::tapping::MIN_SECONDS, &crate::tapping::MAX_SECONDS],
+                            )
+                        })
+                }),
+            );
+            if let Some(Ok(seconds)) = answer.map(|t| crate::tapping::parse_seconds(&t)) {
+                with_app(|app| app.fx_start_tap(seconds));
+            }
+        }
         CMD_NEW_INSTANCE => {
             let notice = with_app(|app| app.open_new_instance()).flatten();
             notify(hwnd, notice);
@@ -386,6 +451,7 @@ impl App {
             hotkey_ok: self.hotkey_ok,
             preset_name: &self.active.name,
             memory_summary: &summary,
+            tap_active: self.fx_tap_active(),
         })
     }
 
@@ -408,12 +474,21 @@ impl App {
         let Some(capture) = &self.capture else {
             return Some(tr(T::ErrCaptureInactive).to_owned());
         };
-        let kind = if target == BindTarget::Hotkey {
+        let kind = if matches!(target, BindTarget::Hotkey | BindTarget::ResetHotkey) {
             BindKind::Hotkey
         } else {
             BindKind::Key
         };
         capture.send(Command::BeginBind(kind));
+        if kind == BindKind::Hotkey {
+            // Mientras se asigna un atajo, los atajos propios no deben quedarse la combinación
+            // (ni ejecutar su acción): se vuelven a registrar al terminar.
+            // SAFETY: atajos de la ventana propia; Unregister de un id no registrado no falla.
+            unsafe {
+                UnregisterHotKey(self.hwnd, HOTKEY_ID);
+                UnregisterHotKey(self.hwnd, super::features::RESET_HOTKEY_ID);
+            }
+        }
         self.cancel_drag();
         self.binding = Some(target);
         if !self.is_visible() {
@@ -426,6 +501,9 @@ impl App {
     pub(super) fn finish_bind(&mut self, result: Option<BindResult>) -> Option<String> {
         let target = self.binding.take()?;
         invalidate(self.hwnd);
+        if matches!(target, BindTarget::Hotkey | BindTarget::ResetHotkey) {
+            self.register_hotkey(); // también el de reinicio (ver `begin_bind`)
+        }
         let r = result?; // cancelado con Esc
         let label = win::key_label(r.key);
         match target {
@@ -455,12 +533,37 @@ impl App {
                 if !hotkey.is_valid() {
                     return Some(tr(T::HotkeyInvalid).to_owned());
                 }
+                if self.config.features.reset_hotkey == Some(hotkey) {
+                    let label = win::hotkey_label(hotkey);
+                    return Some(trf(T::HotkeyIsReset, &[&label]));
+                }
                 let previous = self.config.hotkey;
                 self.config.hotkey = hotkey;
                 if !self.register_hotkey() {
                     let label = win::hotkey_label(hotkey);
                     self.config.hotkey = previous;
                     self.register_hotkey();
+                    return Some(trf(T::HotkeyTaken, &[&label]));
+                }
+                self.persist()
+            }
+            BindTarget::ResetHotkey => {
+                let hotkey = crate::config::Hotkey {
+                    vk: r.vk,
+                    mods: r.mods,
+                };
+                if !hotkey.is_valid() {
+                    return Some(tr(T::HotkeyInvalid).to_owned());
+                }
+                let label = win::hotkey_label(hotkey);
+                if hotkey == self.config.hotkey {
+                    return Some(trf(T::HotkeyIsHide, &[&label]));
+                }
+                let previous = self.config.features.reset_hotkey;
+                self.config.features.reset_hotkey = Some(hotkey);
+                if !self.register_reset_hotkey() {
+                    self.config.features.reset_hotkey = previous;
+                    self.register_reset_hotkey();
                     return Some(trf(T::HotkeyTaken, &[&label]));
                 }
                 self.persist()
@@ -684,6 +787,7 @@ impl App {
                 return self.begin_bind(BindTarget::AddKeyAt(line, col));
             }
             CMD_HOTKEY => return self.begin_bind(BindTarget::Hotkey),
+            CMD_RESET_HOTKEY_BIND => return self.begin_bind(BindTarget::ResetHotkey),
             CMD_CANCEL_BIND => {
                 if let Some(capture) = &self.capture {
                     capture.send(Command::CancelBind);

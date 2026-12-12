@@ -22,10 +22,17 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 
+#[path = "settings_fx.rs"]
+mod fx;
+
 const CLASS_NAME: &str = "KPSCounterSettings";
+/// Número de páginas (ver `PAGE_ORDER`).
+const PAGES: usize = 5;
+/// Orden de los botones de página: Este perfil, Funciones, Extras, Colores, General.
+const PAGE_ORDER: [usize; PAGES] = [0, fx::PAGE_FEATURES, fx::PAGE_EXTRAS, 1, 2];
 /// Tamaño del área de cliente a 96 ppp (el mismo que el selector de perfiles).
 const WIDTH: i32 = 520;
-const HEIGHT: i32 = 422;
+const HEIGHT: i32 = 452;
 /// Refresco de las frecuencias medidas del KPS con decimales (página «Este perfil»).
 const TIMER_INFO: usize = 1;
 const IDCLOSE_: usize = 2; // IDCANCEL: Esc y el botón Cerrar
@@ -52,6 +59,8 @@ pub(super) enum After {
     Nothing,
     /// «Cambiar…» el atajo: la asignación se hace en la ventana principal (pulsando el atajo).
     BindHotkey,
+    /// «Cambiar…» el atajo para reiniciar la sesión.
+    BindResetHotkey,
     /// El idioma cambió: se vuelve a abrir la ventana (en la misma página) con los textos nuevos.
     Reopen(usize),
 }
@@ -69,7 +78,7 @@ fn default_color(k: usize) -> u32 {
 struct Ctl {
     hwnd: HWND,
     owner: HWND,
-    tabs: [HWND; 3],
+    tabs: [HWND; PAGES],
     profile_note: HWND,
     colors_note: HWND,
     general_note: HWND,
@@ -101,6 +110,7 @@ struct Ctl {
     minimize: HWND,
     close: HWND,
     updates: HWND,
+    fx: fx::FxCtl,
 }
 
 struct State {
@@ -237,6 +247,11 @@ pub(super) fn open(owner: HWND) {
             After::Reopen(p) => page = p,
             After::BindHotkey => {
                 let notice = with_app(|app| app.command(CMD_HOTKEY)).flatten();
+                notify(owner, notice);
+                return;
+            }
+            After::BindResetHotkey => {
+                let notice = with_app(|app| app.command(CMD_RESET_HOTKEY_BIND)).flatten();
                 notify(owner, notice);
                 return;
             }
@@ -459,17 +474,21 @@ fn create(owner: HWND) -> Option<HWND> {
         c.owner = owner;
 
         // --- Botones de página y pie (siempre visibles) ---
-        for (i, text) in [T::SetPageProfile, T::SetPageColors, T::SetPageGeneral]
-            .into_iter()
-            .enumerate()
-        {
-            c.tabs[i] = child(
+        let names = [
+            T::SetPageProfile,
+            T::SetPageColors,
+            T::SetPageGeneral,
+            T::SetPageFeatures,
+            T::SetPageExtras,
+        ];
+        for (slot, &page) in PAGE_ORDER.iter().enumerate() {
+            c.tabs[page] = child(
                 None,
                 "BUTTON",
-                tr(text),
+                tr(names[page]),
                 STYLE_RADIO | STYLE_PUSHLIKE | tab,
                 0,
-                (12 + 168 * i as i32, 8, 160, 28),
+                (12 + 100 * slot as i32, 8, 96, 28),
                 0,
                 body,
             );
@@ -859,6 +878,7 @@ fn create(owner: HWND) -> Option<HWND> {
             body,
         );
 
+        fx::create(&mut child, &mut c.fx, body, bold);
         set_text(c.profile_note, &trf(T::SetProfileNote, &[&name]));
         set_text(c.colors_note, &trf(T::SetColorsNote, &[&name]));
         set_text(c.general_note, tr(T::SetGeneralNote));
@@ -905,6 +925,8 @@ struct Current {
     hotkey: String,
     hotkey_ok: bool,
     settings: crate::settings::Settings,
+    name: String,
+    assets: PathBuf,
 }
 
 /// Vuelve a leer el estado real y lo pone en todos los controles.
@@ -915,6 +937,8 @@ fn refresh() {
         hotkey: app.hotkey_label.clone(),
         hotkey_ok: app.hotkey_ok,
         settings: crate::settings::load(&app.settings_path),
+        name: app.active.name.clone(),
+        assets: crate::assets::root_for(&app.presets_dir),
     }) else {
         return;
     };
@@ -1024,6 +1048,7 @@ fn refresh() {
         if let Some(i) = UpdateMode::ALL.iter().position(|&m| m == s.updates()) {
             combo_set(c.updates, i);
         }
+        fx::refresh(&c.fx, cfg, &s, &snap.name, &snap.assets);
     });
     update_precision(true);
 }
@@ -1147,6 +1172,19 @@ fn on_command(src: HWND, code: u32) {
         return;
     }
     let me = c.hwnd;
+    match fx::on_command(&c.fx, me, src, code) {
+        fx::Handled::No => {}
+        fx::Handled::Yes(notice) => {
+            notify(me, notice);
+            refresh();
+            return;
+        }
+        fx::Handled::Quiet => return,
+        fx::Handled::BindReset => {
+            close(After::BindResetHotkey);
+            return;
+        }
+    }
     let command = |cmd: u32| with_app(|app| app.command(cmd)).flatten();
     let clicked = code == NOTE_CLICKED;
     let picked = if code == NOTE_SELCHANGE {

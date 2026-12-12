@@ -42,6 +42,28 @@ pub(super) unsafe extern "system" fn wndproc(
             invalidate(hwnd);
             0
         }
+        WM_TIMER if wparam == features::TIMER_FEATURES => {
+            with_app(|app| app.fx_tick());
+            0
+        }
+        WM_TIMER if wparam == features::TIMER_MEDIA => {
+            KillTimer(hwnd, features::TIMER_MEDIA);
+            with_app(|app| app.fx_media_tick());
+            0
+        }
+        WM_TIMER if wparam == features::TIMER_AUTO => {
+            with_app(|app| app.fx_auto_poll());
+            0
+        }
+        updates::WM_APP_UPDATER => {
+            updates::on_message(hwnd);
+            0
+        }
+        features::WM_APP_AUTOSWITCH => {
+            let notice = with_app(|app| app.fx_auto_result()).flatten();
+            notify(hwnd, notice);
+            0
+        }
         WM_TIMER if wparam == TIMER_SAVE => {
             let notice = with_app(|app| app.periodic_save()).flatten();
             notify(hwnd, notice);
@@ -89,6 +111,17 @@ pub(super) unsafe extern "system" fn wndproc(
         }
         WM_LBUTTONDOWN => {
             let (x, y) = client_point(lparam);
+            // Un clic sobre el resultado de la prueba de tapping lo cierra.
+            let tap_done = with_app(|app| {
+                let done = app.shared.with_tap(|t| t.result().is_some()) == Some(true);
+                if done {
+                    app.fx_stop_tap();
+                }
+                done
+            });
+            if tap_done == Some(true) {
+                return 0;
+            }
             let started =
                 with_app(|app| app.begin_tab_press(x, y) || app.begin_drag(x, y)).unwrap_or(false);
             if started {
@@ -206,6 +239,11 @@ pub(super) unsafe extern "system" fn wndproc(
         }
         WM_APP_BIND => {
             let notice = with_app(|app| app.finish_bind(decode_bind(wparam, lparam))).flatten();
+            notify(hwnd, notice);
+            0
+        }
+        WM_HOTKEY if wparam == features::RESET_HOTKEY_ID as usize => {
+            let notice = with_app(|app| app.command(CMD_RESET_STATS)).flatten();
             notify(hwnd, notice);
             0
         }
@@ -346,7 +384,10 @@ pub(super) fn hit_test(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         let (borderless, edit_zone) = with_app(|app| {
             (
                 app.config.borderless,
-                app.in_edit_zone(client.x, client.y) || app.tab_at(client.x, client.y).is_some(),
+                app.in_edit_zone(client.x, client.y)
+                    || app.tab_at(client.x, client.y).is_some()
+                    // El resultado de la prueba de tapping se cierra con un clic.
+                    || app.shared.with_tap(|t| t.result().is_some()) == Some(true),
             )
         })
         .unwrap_or((false, false));

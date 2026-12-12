@@ -26,9 +26,9 @@ use windows_sys::Win32::Graphics::Gdi::{
     GetTextMetricsW, LineTo, MoveToEx, RoundRect, SelectObject, SetBkMode, SetDCBrushColor,
     SetTextColor, TextOutW, ANTIALIASED_QUALITY, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DC_BRUSH,
     DEFAULT_CHARSET, DEFAULT_PITCH, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT,
-    DT_SINGLELINE, DT_VCENTER, FF_DONTCARE, FW_BOLD, FW_NORMAL, FW_SEMIBOLD, HBITMAP, HBRUSH, HDC,
-    HFONT, HGDIOBJ, HPEN, NULL_BRUSH, NULL_PEN, OUT_DEFAULT_PRECIS, PS_DOT, PS_SOLID, SRCCOPY,
-    TEXTMETRICW, TRANSPARENT,
+    DT_SINGLELINE, DT_TOP, DT_VCENTER, FF_DONTCARE, FW_BOLD, FW_NORMAL, FW_SEMIBOLD, HBITMAP,
+    HBRUSH, HDC, HFONT, HGDIOBJ, HPEN, NULL_BRUSH, NULL_PEN, OUT_DEFAULT_PRECIS, PS_DOT, PS_SOLID,
+    SRCCOPY, TEXTMETRICW, TRANSPARENT,
 };
 
 /// Color clave de transparencia: los píxeles de este color no se muestran (fondo transparente).
@@ -69,6 +69,49 @@ pub struct View<'a> {
     /// KPS con decimales ya formateado («15.30»); `None` = conteo entero (comportamiento actual).
     pub kps_text: Option<&'a str>,
     pub tab_drag: Option<TabDragView>,
+    /// Funciones 2.0.0 (todo desactivado con `Extras::default()`).
+    pub extras: Extras<'a>,
+}
+
+/// Funciones 2.0.0 que se dibujan sobre el overlay. Con el valor predeterminado no se dibuja nada
+/// más y el coste por fotograma es el de siempre.
+#[derive(Default)]
+pub struct Extras<'a> {
+    /// Duración de la última pulsación de cada entrada visible (ms).
+    pub holds: Option<&'a [Option<u64>]>,
+    /// KPS total de los últimos segundos, del más antiguo al más reciente.
+    pub graph: Option<&'a [f32]>,
+    /// Texto del balance entre manos («L 52% · R 48%»).
+    pub hands: Option<&'a [u16]>,
+    /// Líneas del panel de la prueba de tapping (la primera, más grande).
+    pub tap: Option<&'a [Vec<u16>]>,
+    /// Intensidad del destello de récord (0 = nada, 1 = máximo).
+    pub flash: f32,
+    /// Color (0xRRGGBB) del número de cada entrada visible (mapa de calor por tecla).
+    pub heat_keys: Option<&'a [u32]>,
+    /// Color de la cifra grande (mapa de calor universal).
+    pub heat_big: Option<u32>,
+    /// Imagen o fotograma de vídeo de fondo.
+    pub background: Option<&'a crate::media::Frame>,
+    /// Imagen de cada entrada visible (`None` = sin imagen).
+    pub cells: &'a [Option<&'a crate::media::Frame>],
+}
+
+impl Extras<'_> {
+    /// Celdas con imagen (bit `i` = entrada `i`).
+    fn cell_mask(&self) -> u32 {
+        self.cells
+            .iter()
+            .take(32)
+            .enumerate()
+            .filter(|(_, c)| c.is_some())
+            .fold(0, |m, (i, _)| m | (1 << i))
+    }
+
+    /// Hay imágenes: el fondo de las capas se dibuja con el color clave y se compone encima.
+    fn keyed(&self) -> bool {
+        self.background.is_some() || self.cell_mask() != 0
+    }
 }
 
 /// Estado visual de un arrastre.
@@ -809,6 +852,9 @@ struct CacheKey {
     /// Cifras que hay que reservar en la cabecera (ver [`header_fit`]): parte entera del KPS,
     /// decimales y cifras de MAX./TOT. Si cambian, se recalculan los tamaños de la cabecera.
     fit: u32,
+    /// Imágenes: fondo con color clave (ver [`Extras::keyed`]) y celdas con imagen.
+    keyed: bool,
+    cells: u32,
 }
 
 /// Cifras reservadas en la cabecera: parte entera del KPS (al menos 2), decimales configurados y
@@ -866,6 +912,8 @@ impl CacheKey {
             accent: cfg.accent_color,
             content: h.finish(),
             fit: header_fit(view),
+            keyed: view.extras.keyed(),
+            cells: view.extras.cell_mask(),
         }
     }
 }
@@ -906,6 +954,13 @@ struct Cache {
     value_pressed: Digits,
     small_idle: Digits,
     small_pressed: Digits,
+    /// Números de las celdas con imagen (sobre el color clave).
+    value_key: Digits,
+    small_key: Digits,
+    /// Fuentes conservadas para los extras y las tiras de colores del mapa de calor.
+    fonts: Fonts,
+    extra_font: OwnedFont,
+    smooth: bool,
 }
 
 /// Cabecera: KPS (parte entera y decimales), rótulo «KPS» y la columna derecha MAX. / TOT.
@@ -929,6 +984,8 @@ struct Header {
     kps_above: Option<i32>,
     /// Líneas base: rótulo MAX., valor MAX., rótulo TOT., valor TOT.
     baselines: [i32; 4],
+    /// Tamaño (px) de la parte entera (los decimales, al 75 %): tiras de color del mapa de calor.
+    big_px: f32,
 }
 
 fn build_header(
@@ -1035,7 +1092,7 @@ fn build_header(
         } else {
             0.0
         };
-        left = Some((big, dec, kps_word));
+        left = Some((big, dec, kps_word, lay.big * scale));
         if fits_side >= 1.0 {
             kps_above = None;
             break;
@@ -1047,8 +1104,9 @@ fn build_header(
         kps_above = (fits_above > fits_side).then_some(gap_v);
         scale *= (fits_side.max(fits_above) * 0.97).max(0.2);
     }
-    let (big, dec, kps_word) = left?;
+    let (big, dec, kps_word, big_px) = left?;
     Some(Header {
+        big_px,
         big,
         dec,
         kps_word,
@@ -1072,9 +1130,9 @@ struct Palette {
 }
 
 impl Palette {
-    fn new(cfg: &Config) -> Palette {
+    fn new(cfg: &Config, keyed: bool) -> Palette {
         Palette {
-            background: if cfg.transparent_background {
+            background: if cfg.transparent_background || keyed {
                 COLOR_KEY
             } else {
                 colorref(cfg.background_color)
@@ -1192,7 +1250,10 @@ fn draw_static(
                     let t = tile(lay, i, compact);
                     let r = t.rect;
                     let radius = tile_radius(r);
-                    let (fill, fg) = if pressed {
+                    let (fill, fg) = if view.extras.cell_mask() & (1 << i) != 0 {
+                        // Celda con imagen: la imagen se compone debajo (ver `compose`).
+                        (COLOR_KEY, pal.text)
+                    } else if pressed {
                         (pal.accent, pal.on_accent)
                     } else {
                         (pal.tile, pal.muted)
@@ -1223,7 +1284,7 @@ fn draw_static(
             let tab_font = make_font(
                 lay.tab_text,
                 FW_SEMIBOLD,
-                view.config.transparent_background,
+                view.config.transparent_background || view.extras.keyed(),
                 &crate::win::wide("Segoe UI"),
             );
             for (i, rect) in lay.tabs.iter().enumerate() {
@@ -1362,8 +1423,9 @@ fn build_cache(compatible: HDC, key: CacheKey, view: &View, face: &[u16]) -> Opt
         cfg.vertical,
         view.tabs.len(),
     );
-    let fonts = Fonts::new(&lay, cfg.transparent_background, face);
-    let pal = Palette::new(cfg);
+    let smooth = cfg.transparent_background || key.keyed;
+    let fonts = Fonts::new(&lay, smooth, face);
+    let pal = Palette::new(cfg, key.keyed);
 
     let idle = Surface::new(compatible, key.width, key.height)?;
     let pressed = Surface::new(compatible, key.width, key.height)?;
@@ -1405,31 +1467,278 @@ fn build_cache(compatible: HDC, key: CacheKey, view: &View, face: &[u16]) -> Opt
         key_count: n.min(lay.cells.len()),
         show_tiles: n > 0 && !matches!(view.status, Status::Binding(_)),
         palette: pal,
-        ghost_font: OwnedFont(make_font(
-            lay.name,
+        ghost_font: OwnedFont(make_font(lay.name, FW_SEMIBOLD, smooth, face)),
+        extra_font: OwnedFont(make_font(
+            (lay.small * 0.85).max(lay.status_text * 0.8),
             FW_SEMIBOLD,
-            cfg.transparent_background,
+            smooth,
             face,
         )),
+        smooth,
         split,
         split_right,
-        head: build_header(
-            compatible,
-            &lay,
-            view,
-            key.fit,
-            &pal,
-            cfg.transparent_background,
-            face,
-        )?,
+        head: build_header(compatible, &lay, view, key.fit, &pal, smooth, face)?,
         value_idle: make_digits(compatible, fonts.value, pal.text, pal.tile)?,
         value_pressed: make_digits(compatible, fonts.value, pal.on_accent, pal.accent)?,
         small_idle: make_digits(compatible, fonts.small, pal.muted, pal.tile)?,
         small_pressed: make_digits(compatible, fonts.small, pal.on_accent, pal.accent)?,
+        value_key: make_digits(compatible, fonts.value, pal.text, COLOR_KEY)?,
+        small_key: make_digits(compatible, fonts.small, pal.text, COLOR_KEY)?,
+        fonts,
         idle,
         pressed,
         layout: lay,
     })
+}
+
+// ---------------------------------------------------------------------------------------------
+// Funciones 2.0.0: extras sobre el overlay y composición con imágenes
+// ---------------------------------------------------------------------------------------------
+
+fn fill_rect(dc: HDC, r: RECT, color: COLORREF) {
+    // SAFETY: DC válido; DC_BRUSH es un objeto de stock.
+    unsafe {
+        SetDCBrushColor(dc, color);
+        FillRect(dc, &r, GetStockObject(DC_BRUSH) as HBRUSH);
+    }
+}
+
+/// Dibuja duración de pulsación, gráfica en vivo, balance de manos, panel de tapping y destello.
+fn draw_extras(dc: HDC, c: &Cache, view: &View, kps_end: i32, width: i32, height: i32) {
+    let ex = &view.extras;
+    let lay = &c.layout;
+    let pal = &c.palette;
+    let compact = view.config.compact;
+
+    // Duración de la última pulsación, en la esquina superior derecha de cada celda.
+    if let (Some(holds), true) = (ex.holds, c.show_tiles) {
+        for (i, hold) in holds.iter().enumerate().take(c.key_count) {
+            let Some(ms) = hold else { continue };
+            let r = lay.cells[i];
+            let text: Vec<u16> = crate::features::format_hold(*ms).encode_utf16().collect();
+            let pressed = view.held & (1 << i) != 0 && c.key.cells & (1 << i) == 0;
+            let color = if pressed { pal.on_accent } else { pal.muted };
+            let area = RECT {
+                left: r.left + 3,
+                top: r.top + 1,
+                right: r.right - 4,
+                bottom: r.top
+                    + ((r.bottom - r.top) as f32 * if compact { 0.36 } else { 0.30 }) as i32,
+            };
+            draw_text(
+                dc,
+                c.extra_font.0,
+                color,
+                area,
+                DT_RIGHT | DT_TOP | DT_SINGLELINE,
+                &text,
+            );
+        }
+    }
+
+    // Gráfica de KPS en vivo: entre el número grande y la columna MAX./TOT.
+    if let Some(samples) = ex.graph {
+        let h = lay.header;
+        let area = RECT {
+            left: kps_end + lay.gap * 2,
+            right: c.head.left_limit - lay.gap,
+            top: h.top + (h.bottom - h.top) / 5,
+            bottom: h.bottom - (h.bottom - h.top) / 5,
+        };
+        draw_graph(dc, area, samples, pal);
+    }
+
+    // Balance entre manos: en la barra de estado (a la derecha) o, sin barra, abajo a la derecha.
+    if let Some(text) = ex.hands {
+        let area = match lay.status {
+            Some(st) => {
+                let r = RECT {
+                    left: st.left + (st.right - st.left) * 3 / 5,
+                    ..st
+                };
+                fill_rect(dc, r, pal.background);
+                r
+            }
+            None => RECT {
+                left: 0,
+                top: height - (height / 7).max(12),
+                right: width - 4,
+                bottom: height - 1,
+            },
+        };
+        draw_text(
+            dc,
+            c.extra_font.0,
+            pal.text,
+            area,
+            DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+            text,
+        );
+    }
+
+    // Prueba de tapping: panel sobre la zona de las teclas.
+    if let Some(lines) = ex.tap.filter(|l| !l.is_empty()) {
+        let k = lay.keys;
+        let panel = if k.bottom - k.top < 40 {
+            RECT {
+                top: lay.header.top,
+                ..k
+            }
+        } else {
+            k
+        };
+        let (pw, ph) = (panel.right - panel.left, panel.bottom - panel.top);
+        let radius = (ph / 6).clamp(4, 14);
+        // SAFETY: DC válido; se restauran el pincel y el lápiz.
+        unsafe {
+            let old_brush = SelectObject(dc, GetStockObject(DC_BRUSH));
+            let old_pen = SelectObject(dc, GetStockObject(NULL_PEN));
+            SetDCBrushColor(dc, pal.tile);
+            RoundRect(
+                dc,
+                panel.left,
+                panel.top,
+                panel.right + 1,
+                panel.bottom + 1,
+                radius,
+                radius,
+            );
+            SelectObject(dc, old_pen);
+            SelectObject(dc, old_brush);
+        }
+        solid_outline(dc, panel, pal.accent, 2);
+        let n = lines.len() as i32;
+        let line_h = ph / (n + 1).max(2);
+        let big_px = (line_h as f32 * 1.25).min(pw as f32 / 9.0);
+        let small_px = (line_h as f32 * 0.62).min(pw as f32 / 24.0);
+        let big = OwnedFont(make_font(
+            big_px,
+            FW_BOLD,
+            c.smooth,
+            &crate::win::wide("Segoe UI"),
+        ));
+        let small = OwnedFont(make_font(
+            small_px,
+            FW_SEMIBOLD,
+            c.smooth,
+            &crate::win::wide("Segoe UI"),
+        ));
+        let first_h = (line_h as f32 * 1.6) as i32;
+        let total = first_h + line_h * (n - 1);
+        let mut y = panel.top + (ph - total).max(0) / 2;
+        for (j, line) in lines.iter().enumerate() {
+            let (font, lh, color) = if j == 0 {
+                (big.0, first_h, pal.accent)
+            } else {
+                (small.0, line_h, pal.text)
+            };
+            let r = RECT {
+                left: panel.left + 6,
+                right: panel.right - 6,
+                top: y,
+                bottom: y + lh,
+            };
+            draw_text(
+                dc,
+                font,
+                color,
+                r,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+                line,
+            );
+            y += lh;
+        }
+    }
+
+    // Destello de récord: marco del color de acento.
+    if ex.flash > 0.0 {
+        let t = ((width.min(height) / 25).max(3) as f32 * ex.flash.min(1.0)).round() as i32;
+        if t > 0 {
+            solid_outline(
+                dc,
+                RECT {
+                    left: 0,
+                    top: 0,
+                    right: width,
+                    bottom: height,
+                },
+                pal.accent,
+                t,
+            );
+        }
+    }
+}
+
+/// Línea del KPS total de los últimos segundos (escala automática, mínimo 5 KPS).
+fn draw_graph(dc: HDC, area: RECT, samples: &[f32], pal: &Palette) {
+    let (w, h) = (area.right - area.left, area.bottom - area.top);
+    if w < 24 || h < 8 || samples.len() < 2 {
+        return;
+    }
+    let max = samples.iter().copied().fold(5.0f32, f32::max);
+    let n = samples.len() as f32 - 1.0;
+    let points: Vec<windows_sys::Win32::Foundation::POINT> = samples
+        .iter()
+        .enumerate()
+        .map(|(i, &v)| windows_sys::Win32::Foundation::POINT {
+            x: area.left + (i as f32 / n * (w - 1) as f32).round() as i32,
+            y: area.bottom - 1 - (v.max(0.0) / max * (h - 2) as f32).round() as i32,
+        })
+        .collect();
+    let thick = (h / 14).clamp(1, 3);
+    // SAFETY: DC válido; lápices propios liberados tras restaurar el original.
+    unsafe {
+        let base = CreatePen(PS_SOLID as _, 1, pal.muted);
+        let old = SelectObject(dc, base);
+        MoveToEx(dc, area.left, area.bottom - 1, std::ptr::null_mut());
+        LineTo(dc, area.right, area.bottom - 1);
+        let line = CreatePen(PS_SOLID as _, thick, pal.accent);
+        SelectObject(dc, line);
+        windows_sys::Win32::Graphics::Gdi::Polyline(dc, points.as_ptr(), points.len() as i32);
+        SelectObject(dc, old);
+        DeleteObject(base);
+        DeleteObject(line);
+    }
+}
+
+/// Capa de imágenes: fondo, imagen de cada celda (con el tinte del mapa de calor y el resaltado
+/// de pulsación) y, encima, todo lo dibujado salvo el color clave.
+fn compose(base: &Surface, back: &Surface, c: &Cache, view: &View, width: i32, height: i32) {
+    let pal = &c.palette;
+    let full = RECT {
+        left: 0,
+        top: 0,
+        right: width,
+        bottom: height,
+    };
+    base.fill(if view.config.transparent_background {
+        COLOR_KEY
+    } else {
+        colorref(view.config.background_color)
+    });
+    if let Some(bg) = view.extras.background {
+        bg.draw_cover(base.dc, full);
+    }
+    if c.show_tiles {
+        for (i, cell) in view.extras.cells.iter().enumerate().take(c.key_count) {
+            let Some(frame) = cell else { continue };
+            let r = c.layout.cells[i];
+            frame.draw_cover(base.dc, r);
+            if let Some(rgb) = view.extras.heat_keys.and_then(|h| h.get(i).copied()) {
+                crate::media::tint(base.dc, r, rgb, 90);
+            }
+            if view.held & (1 << i) != 0 {
+                crate::media::tint(base.dc, r, rgb_from_colorref(pal.accent), 110);
+                solid_outline(base.dc, r, pal.accent, 3);
+            }
+        }
+    }
+    // SAFETY: DC válidos del mismo tamaño.
+    unsafe {
+        windows_sys::Win32::Graphics::Gdi::TransparentBlt(
+            base.dc, 0, 0, width, height, back.dc, 0, 0, width, height, COLOR_KEY,
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1440,6 +1749,14 @@ pub struct Renderer {
     back: Option<Surface>,
     cache: Option<Cache>,
     face: Vec<u16>,
+    /// Capa de composición con las imágenes (solo con imágenes activas).
+    base: Option<Surface>,
+    /// Tiras de dígitos de los colores del mapa de calor: ((color, fondo, tipo), tira).
+    heat: Vec<((u32, COLORREF, u8), Digits)>,
+    /// Copia del último fotograma para la salida de OBS.
+    capture: Option<crate::media::Frame>,
+    /// El último fotograma terminó en `base` (si no, en `back`).
+    final_base: bool,
 }
 
 impl Default for Renderer {
@@ -1448,8 +1765,53 @@ impl Default for Renderer {
             back: None,
             cache: None,
             face: crate::win::wide("Segoe UI"),
+            base: None,
+            heat: Vec::new(),
+            capture: None,
+            final_base: false,
         }
     }
+}
+
+/// Tipos de tira de color: número de celda, parte entera y decimales de la cifra grande.
+const HEAT_VALUE: u8 = 0;
+const HEAT_BIG: u8 = 1;
+const HEAT_DEC: u8 = 2;
+/// Tiras de color conservadas como máximo (los colores se cuantizan a 5 bits por canal).
+const MAX_HEAT_STRIPS: usize = 96;
+
+/// Índice de la tira de dígitos de color `rgb` sobre `bg` (la crea si no existe).
+fn heat_strip(
+    heat: &mut Vec<((u32, COLORREF, u8), Digits)>,
+    dc: HDC,
+    c: &Cache,
+    face: &[u16],
+    rgb: u32,
+    bg: COLORREF,
+    kind: u8,
+) -> Option<usize> {
+    let rgb = rgb & 0xF8F8F8;
+    if let Some(i) = heat.iter().position(|(k, _)| *k == (rgb, bg, kind)) {
+        return Some(i);
+    }
+    if heat.len() >= MAX_HEAT_STRIPS {
+        heat.clear();
+    }
+    let fg = colorref(rgb);
+    let digits = match kind {
+        HEAT_VALUE => make_digits(dc, c.fonts.value, fg, bg)?,
+        _ => {
+            let px = if kind == HEAT_BIG {
+                c.head.big_px
+            } else {
+                c.head.big_px * 0.75
+            };
+            let font = OwnedFont(make_font(px, FW_BOLD, c.smooth, face));
+            make_digits(dc, font.0, fg, bg)?
+        }
+    };
+    heat.push(((rgb, bg, kind), digits));
+    Some(heat.len() - 1)
 }
 
 /// Capa del arrastre: hueco en la celda de origen, barra de inserción y copia flotante.
@@ -1543,8 +1905,10 @@ impl Renderer {
         let key = CacheKey::new(width, height, view);
         if self.cache.as_ref().map_or(true, |c| c.key != key) {
             self.cache = None;
+            self.heat.clear();
             self.cache = build_cache(target, key, view, &self.face);
         }
+        let mut heat = std::mem::take(&mut self.heat);
         if self
             .back
             .as_ref()
@@ -1578,13 +1942,43 @@ impl Renderer {
             Some(text) => split_decimal(text),
             None => (digits_of(u64::from(snap.kps)), Vec::new()),
         };
-        let int_w = hd.big.draw_glyphs(dc, &int, left_area, Align::Left);
+        // Mapa de calor universal: la cifra grande con el color de su KPS.
+        let heat_big = view.extras.heat_big.and_then(|rgb| {
+            let b = heat_strip(
+                &mut heat,
+                target,
+                c,
+                &self.face,
+                rgb,
+                c.palette.background,
+                HEAT_BIG,
+            )?;
+            let d = heat_strip(
+                &mut heat,
+                target,
+                c,
+                &self.face,
+                rgb,
+                c.palette.background,
+                HEAT_DEC,
+            )?;
+            Some((b, d))
+        });
+        let (big, dec_digits) = match heat_big {
+            Some((b, d)) => (&heat[b].1, &heat[d].1),
+            None => (&hd.big, &hd.dec),
+        };
+        let int_w = big.draw_glyphs(dc, &int, left_area, Align::Left);
         let baseline = h.top + (h.bottom - h.top - hd.big.height) / 2 + hd.big.ascent;
         let dec_w = if dec.is_empty() {
             0
         } else {
-            hd.dec
-                .draw_on_baseline(dc, &dec, h.left + int_w, false, baseline, left_area)
+            dec_digits.draw_on_baseline(dc, &dec, h.left + int_w, false, baseline, left_area)
+        };
+        // Fin del grupo «número + KPS» (la gráfica en vivo empieza después).
+        let kps_end = match (hd.kps_above, dec.is_empty()) {
+            (Some(_), false) => h.left + int_w + dec_w.max(hd.kps_word.surface.width),
+            _ => h.left + int_w + dec_w + lay.gap + hd.kps_word.surface.width,
         };
         match (hd.kps_above, dec.is_empty()) {
             // Ventana estrecha: «KPS» encima de los decimales, alineado con ellos.
@@ -1680,10 +2074,32 @@ impl Renderer {
                         )
                     };
                 }
-                let (value, small) = if pressed {
+                let keyed_cell = c.key.cells & (1 << i) != 0;
+                let (value, small) = if keyed_cell {
+                    (&c.value_key, &c.small_key)
+                } else if pressed {
                     (&c.value_pressed, &c.small_pressed)
                 } else {
                     (&c.value_idle, &c.small_idle)
+                };
+                // Mapa de calor por tecla: su número con el color de su KPS.
+                let bg = if keyed_cell {
+                    COLOR_KEY
+                } else if pressed {
+                    c.palette.accent
+                } else {
+                    c.palette.tile
+                };
+                let heat_value = view
+                    .extras
+                    .heat_keys
+                    .and_then(|colors| colors.get(i).copied())
+                    .and_then(|rgb| {
+                        heat_strip(&mut heat, target, c, &self.face, rgb, bg, HEAT_VALUE)
+                    });
+                let value = match heat_value {
+                    Some(k) => &heat[k].1,
+                    None => value,
                 };
                 let kps = snap.per_key_kps.get(i).copied().unwrap_or(0);
                 value.draw(dc, u64::from(kps), t.value, Align::Center);
@@ -1712,14 +2128,75 @@ impl Renderer {
             }
         }
 
+        draw_extras(dc, c, view, kps_end, width, height);
+
+        // Imágenes: se compone la capa de imágenes debajo de todo lo dibujado.
+        let mut final_dc = dc;
+        self.final_base = false;
+        if c.key.keyed {
+            if self
+                .base
+                .as_ref()
+                .map_or(true, |b| b.width != width || b.height != height)
+            {
+                self.base = None;
+                self.base = Surface::new(target, width, height);
+            }
+            if let Some(base) = &self.base {
+                compose(base, back, c, view, width, height);
+                final_dc = base.dc;
+                self.final_base = true;
+            }
+        } else {
+            self.base = None;
+        }
+        self.heat = heat;
+
         // SAFETY: igual que arriba.
-        unsafe { BitBlt(target, 0, 0, width, height, dc, 0, 0, SRCCOPY) };
+        unsafe { BitBlt(target, 0, 0, width, height, final_dc, 0, 0, SRCCOPY) };
+    }
+
+    /// Último fotograma en RGBA (para OBS). Con `transparent`, el color clave pasa a ser
+    /// transparente (alfa 0); el resto es opaco.
+    pub fn snapshot_rgba(&mut self, transparent: bool) -> Option<(u32, u32, Vec<u8>)> {
+        let src = if self.final_base {
+            self.base.as_ref()?
+        } else {
+            self.back.as_ref()?
+        };
+        let (w, h) = (src.width, src.height);
+        if self
+            .capture
+            .as_ref()
+            .map_or(true, |f| f.width != w || f.height != h)
+        {
+            self.capture = crate::media::Frame::new(w, h);
+        }
+        let cap = self.capture.as_mut()?;
+        // SAFETY: copia entre DC válidos del mismo tamaño.
+        unsafe { BitBlt(cap.dc(), 0, 0, w, h, src.dc, 0, 0, SRCCOPY) };
+        let key = (
+            (COLOR_KEY & 0xFF) as u8,
+            ((COLOR_KEY >> 8) & 0xFF) as u8,
+            ((COLOR_KEY >> 16) & 0xFF) as u8,
+        );
+        let mut out = Vec::with_capacity((w * h * 4) as usize);
+        for p in cap.pixels().chunks_exact(4) {
+            // BGRA → RGBA.
+            let (b, g, r) = (p[0], p[1], p[2]);
+            let clear = transparent && (r, g, b) == key;
+            out.extend_from_slice(&[r, g, b, if clear { 0 } else { 255 }]);
+        }
+        Some((w as u32, h as u32, out))
     }
 
     /// Libera los recursos GDI (al destruir la ventana).
     pub fn release(&mut self) {
         self.back = None;
         self.cache = None;
+        self.base = None;
+        self.heat.clear();
+        self.capture = None;
     }
 }
 
