@@ -25,10 +25,10 @@ use windows_sys::Win32::Graphics::Gdi::{
     DeleteObject, DrawTextW, Ellipse, FillRect, GetStockObject, GetTextExtentPoint32W,
     GetTextMetricsW, LineTo, MoveToEx, RoundRect, SelectObject, SetBkMode, SetDCBrushColor,
     SetTextColor, TextOutW, ANTIALIASED_QUALITY, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DC_BRUSH,
-    DEFAULT_CHARSET, DEFAULT_PITCH, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT,
-    DT_SINGLELINE, DT_TOP, DT_VCENTER, FF_DONTCARE, FW_BOLD, FW_NORMAL, FW_SEMIBOLD, HBITMAP,
-    HBRUSH, HDC, HFONT, HGDIOBJ, HPEN, NULL_BRUSH, NULL_PEN, OUT_DEFAULT_PRECIS, PS_DOT, PS_SOLID,
-    SRCCOPY, TEXTMETRICW, TRANSPARENT,
+    DEFAULT_CHARSET, DEFAULT_PITCH, DT_BOTTOM, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX,
+    DT_RIGHT, DT_SINGLELINE, DT_TOP, DT_VCENTER, FF_DONTCARE, FW_BOLD, FW_NORMAL, FW_SEMIBOLD,
+    HBITMAP, HBRUSH, HDC, HFONT, HGDIOBJ, HPEN, NULL_BRUSH, NULL_PEN, OUT_DEFAULT_PRECIS, PS_DOT,
+    PS_SOLID, SRCCOPY, TEXTMETRICW, TRANSPARENT,
 };
 
 /// Color clave de transparencia: los píxeles de este color no se muestran (fondo transparente).
@@ -960,6 +960,8 @@ struct Cache {
     /// Fuentes conservadas para los extras y las tiras de colores del mapa de calor.
     fonts: Fonts,
     extra_font: OwnedFont,
+    /// La misma, más pequeña: duración de la pulsación cuando no cabe junto al nombre.
+    extra_small_font: OwnedFont,
     smooth: bool,
 }
 
@@ -1474,6 +1476,12 @@ fn build_cache(compatible: HDC, key: CacheKey, view: &View, face: &[u16]) -> Opt
             smooth,
             face,
         )),
+        extra_small_font: OwnedFont(make_font(
+            (lay.small * 0.85).max(lay.status_text * 0.8) * 0.75,
+            FW_SEMIBOLD,
+            smooth,
+            face,
+        )),
         smooth,
         split,
         split_right,
@@ -1510,7 +1518,9 @@ fn draw_extras(dc: HDC, c: &Cache, view: &View, kps_end: i32, width: i32, height
     let pal = &c.palette;
     let compact = view.config.compact;
 
-    // Duración de la última pulsación, en la esquina superior derecha de cada celda.
+    // Duración de la última pulsación, en la esquina superior derecha de cada celda. Si no cabe
+    // a la derecha del nombre (centrado), se usa la fuente pequeña; si tampoco cabe, va a la
+    // esquina inferior derecha (en modo compacto no hay fila de abajo y se queda arriba).
     if let (Some(holds), true) = (ex.holds, c.show_tiles) {
         for (i, hold) in holds.iter().enumerate().take(c.key_count) {
             let Some(ms) = hold else { continue };
@@ -1518,19 +1528,44 @@ fn draw_extras(dc: HDC, c: &Cache, view: &View, kps_end: i32, width: i32, height
             let text: Vec<u16> = crate::features::format_hold(*ms).encode_utf16().collect();
             let pressed = view.held & (1 << i) != 0 && c.key.cells & (1 << i) == 0;
             let color = if pressed { pal.on_accent } else { pal.muted };
-            let area = RECT {
-                left: r.left + 3,
-                top: r.top + 1,
-                right: r.right - 4,
-                bottom: r.top
-                    + ((r.bottom - r.top) as f32 * if compact { 0.36 } else { 0.30 }) as i32,
+            let label_w = view
+                .labels
+                .get(i)
+                .map_or(0, |l| measure(dc, c.fonts.name, l).0);
+            let cell_w = r.right - r.left;
+            let free = (cell_w - label_w) / 2 - (cell_w / 12).max(8);
+            let fits = |font: HFONT| measure(dc, font, &text).0 <= free;
+            let (font, bottom) = if fits(c.extra_font.0) {
+                (c.extra_font.0, false)
+            } else {
+                (
+                    c.extra_small_font.0,
+                    !compact && !fits(c.extra_small_font.0),
+                )
             };
+            let tile_h = (r.bottom - r.top) as f32;
+            let area = if bottom {
+                RECT {
+                    left: r.left + 3,
+                    top: r.top + (tile_h * 0.76) as i32,
+                    right: r.right - 4,
+                    bottom: r.bottom - 2,
+                }
+            } else {
+                RECT {
+                    left: r.left + 3,
+                    top: r.top + 1,
+                    right: r.right - 4,
+                    bottom: r.top + (tile_h * if compact { 0.36 } else { 0.30 }) as i32,
+                }
+            };
+            let valign = if bottom { DT_BOTTOM } else { DT_TOP };
             draw_text(
                 dc,
-                c.extra_font.0,
+                font,
                 color,
                 area,
-                DT_RIGHT | DT_TOP | DT_SINGLELINE,
+                DT_RIGHT | valign | DT_SINGLELINE,
                 &text,
             );
         }
@@ -1550,25 +1585,30 @@ fn draw_extras(dc: HDC, c: &Cache, view: &View, kps_end: i32, width: i32, height
 
     // Balance entre manos: en la barra de estado (a la derecha) o, sin barra, abajo a la derecha.
     if let Some(text) = ex.hands {
-        let area = match lay.status {
+        // En la barra de estado, con la misma fuente que el texto de estado (la de los extras es
+        // más alta que la barra en ventanas grandes y se cortaba por abajo).
+        let (area, font) = match lay.status {
             Some(st) => {
                 let r = RECT {
                     left: st.left + (st.right - st.left) * 3 / 5,
                     ..st
                 };
                 fill_rect(dc, r, pal.background);
-                r
+                (r, c.fonts.status)
             }
-            None => RECT {
-                left: 0,
-                top: height - (height / 7).max(12),
-                right: width - 4,
-                bottom: height - 1,
-            },
+            None => (
+                RECT {
+                    left: 0,
+                    top: height - (height / 7).max(12),
+                    right: width - 4,
+                    bottom: height - 1,
+                },
+                c.extra_font.0,
+            ),
         };
         draw_text(
             dc,
-            c.extra_font.0,
+            font,
             pal.text,
             area,
             DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
@@ -1777,7 +1817,8 @@ impl Default for Renderer {
 const HEAT_VALUE: u8 = 0;
 const HEAT_BIG: u8 = 1;
 const HEAT_DEC: u8 = 2;
-/// Tiras de color conservadas como máximo (los colores se cuantizan a 5 bits por canal).
+/// Tiras de color conservadas al empezar cada fotograma (los colores se cuantizan a 5 bits por
+/// canal; dentro de un fotograma pueden añadirse algunas más, una por celda como mucho).
 const MAX_HEAT_STRIPS: usize = 96;
 
 /// Índice de la tira de dígitos de color `rgb` sobre `bg` (la crea si no existe).
@@ -1793,9 +1834,6 @@ fn heat_strip(
     let rgb = rgb & 0xF8F8F8;
     if let Some(i) = heat.iter().position(|(k, _)| *k == (rgb, bg, kind)) {
         return Some(i);
-    }
-    if heat.len() >= MAX_HEAT_STRIPS {
-        heat.clear();
     }
     let fg = colorref(rgb);
     let digits = match kind {
@@ -1909,6 +1947,11 @@ impl Renderer {
             self.cache = build_cache(target, key, view, &self.face);
         }
         let mut heat = std::mem::take(&mut self.heat);
+        // La caché se vacía solo aquí, antes de pedir ninguna tira: los índices que devuelve
+        // `heat_strip` tienen que seguir siendo válidos durante todo el fotograma.
+        if heat.len() >= MAX_HEAT_STRIPS {
+            heat.clear();
+        }
         if self
             .back
             .as_ref()
