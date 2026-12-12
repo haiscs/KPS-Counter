@@ -2,7 +2,7 @@
 
 All notable changes to KPS Counter. Versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased] — 2.0.0
+## [2.0.0] — 2026-12-12
 
 ### Added
 
@@ -135,6 +135,7 @@ First public release.
 - Overlay: always on top, borderless, transparent, click-through; hide/show shortcut.
 - Start with Windows (hidden), configurable autosave, English and Spanish.
 
+[2.0.0]: https://github.com/haiscs/KPS-Counter/releases/tag/2.0.0
 [1.1.2]: https://github.com/haiscs/KPS-Counter/releases/tag/1.1.2
 [1.1.1]: https://github.com/haiscs/KPS-Counter/releases/tag/1.1.1
 [1.1.0]: https://github.com/haiscs/KPS-Counter/releases/tag/1.1.0

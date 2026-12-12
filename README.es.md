@@ -119,6 +119,41 @@ borran tus estadísticas.
 Puedes abrir **varias instancias** a la vez, cada una con su perfil, y todas cuentan al mismo
 tiempo.
 
+Abre **Estadísticas › Historial y gráficas…** para ver cómo sube tu récord sesión a sesión, tus
+pulsaciones por día y tus pruebas de tapping, y exportarlo todo a CSV.
+
+<p align="center">
+  <img src="docs/screenshots/history-es.png" width="560" alt="Ventana de historial: evolución del récord de 6 a 17 KPS">
+</p>
+
+---
+
+## 📈 Más que un número
+
+Activa lo que necesites en **Abrir configuración › Funciones**:
+
+- una **gráfica de KPS en vivo** de los últimos 10–30 segundos
+- la **duración** de tu última pulsación en cada tecla, ideal para las long notes
+- tu **balance entre mano izquierda y derecha**
+- un **mapa de calor** que calienta los números a medida que aceleras, con tus colores y niveles
+
+<p align="center">
+  <img src="docs/screenshots/features-es.png" width="620" alt="Gráfica en vivo, mapa de calor, duración de la pulsación y balance de manos en un stream a 12 KPS">
+</p>
+
+---
+
+## 🥁 Prueba de tapping
+
+Clic derecho › **Prueba de tapping…**, elige cuánto dura (1–300 s) y adelante: una cuenta atrás de
+3 segundos, y el tiempo empieza con tu primera pulsación. Obtienes tu KPS medio y máximo, los BPM
+y tu consistencia (en ms y/o UR estilo osu!). Cada resultado se guarda, así puedes ver cómo
+mejoras.
+
+<p align="center">
+  <img src="docs/screenshots/tapping-es.png" width="620" alt="Resultado de la prueba de tapping: 10,30 KPS de media, 154,5 BPM, UR 106">
+</p>
+
 ---
 
 ## 🪟 Opciones de la ventana
@@ -131,7 +166,20 @@ tiempo.
   ventana para que no la cierres sin querer; para cerrarla de verdad, **Salir** en el menú
 
 <p align="center">
-  <img src="docs/screenshots/menu-es.png" width="300" alt="Menú del clic derecho">
+  <img src="docs/screenshots/menu-es.png" width="230" alt="Menú del clic derecho">
+</p>
+
+---
+
+## ⚙️ Configuración
+
+Todo está en una sola ventana, **Abrir configuración…**, con cinco páginas: *Este perfil*,
+*Funciones*, *Extras* (imágenes y vídeo, aviso de récord, atajo de reinicio), *Colores* (con
+temas) y *General* (idioma, actualizaciones, salida para OBS, cambio automático de perfil). Los
+cambios se aplican al momento, sin botón *Aceptar*.
+
+<p align="center">
+  <img src="docs/screenshots/settings-es.png" width="520" alt="Ventana de configuración, página Funciones">
 </p>
 
 ---

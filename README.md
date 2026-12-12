@@ -116,6 +116,40 @@ backup first), so a crash or a power cut won't wipe your stats.
 You can run **several instances** at once, each with its own profile, and they all count at the
 same time.
 
+Open **Statistics › History and charts…** to watch your record go up session after session, see
+your presses per day and your tapping tests, and export everything to CSV.
+
+<p align="center">
+  <img src="docs/screenshots/history-en.png" width="560" alt="History window: record progression from 6 to 17 KPS">
+</p>
+
+---
+
+## 📈 More than a number
+
+Turn on what you need in **Open Settings › Features**:
+
+- a **live KPS graph** of the last 10–30 seconds
+- the **hold time** of your last press on each key, great for long notes
+- your **left/right hand balance**
+- a **heatmap** that heats up the numbers as you speed up, with your own colors and levels
+
+<p align="center">
+  <img src="docs/screenshots/features-en.png" width="620" alt="Live graph, heatmap, hold time and hand balance while streaming at 12 KPS">
+</p>
+
+---
+
+## 🥁 Tapping test
+
+Right-click › **Tapping test…**, pick how long (1–300 s) and go: a 3-second countdown, and the
+clock starts with your first press. You get your average and max KPS, BPM and consistency (in ms
+and/or osu!-style UR). Every result is saved, so you can see yourself improve.
+
+<p align="center">
+  <img src="docs/screenshots/tapping-en.png" width="620" alt="Tapping test result: 10.20 KPS average, 153 BPM, UR 96">
+</p>
+
 ---
 
 ## 🪟 Overlay options
@@ -128,7 +162,20 @@ same time.
   don't close it by accident; use **Exit** in the menu to really close it
 
 <p align="center">
-  <img src="docs/screenshots/menu-en.png" width="300" alt="Right-click menu">
+  <img src="docs/screenshots/menu-en.png" width="230" alt="Right-click menu">
+</p>
+
+---
+
+## ⚙️ Settings
+
+Everything is in one window, **Open Settings…**, with five pages: *This profile*, *Features*,
+*Extras* (images and video, record alert, reset shortcut), *Colors* (with themes) and *General*
+(language, updates, OBS output, automatic profile switch). Changes apply right away, no *OK*
+button needed.
+
+<p align="center">
+  <img src="docs/screenshots/settings-en.png" width="520" alt="Settings window, Features page">
 </p>
 
 ---
