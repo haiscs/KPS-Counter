@@ -302,6 +302,8 @@ pub struct Config {
     pub autosave: Autosave,
     /// KPS con decimales a 1000 Hz (desactivado por defecto).
     pub kps_display: KpsDisplay,
+    /// Funciones de la 2.0.0 (todas desactivadas por defecto; ver [`crate::features`]).
+    pub features: crate::features::Features,
 }
 
 impl Default for Config {
@@ -332,6 +334,7 @@ impl Default for Config {
             show_session_stats: false,
             autosave: Autosave::default(),
             kps_display: KpsDisplay::default(),
+            features: crate::features::Features::default(),
         }
     }
 }
@@ -387,6 +390,7 @@ impl Config {
             .kps_display
             .decimals
             .clamp(MIN_KPS_DECIMALS, MAX_KPS_DECIMALS);
+        self.features.normalize();
     }
 
     pub fn serialize(&self) -> String {
@@ -673,6 +677,7 @@ mod tests {
                 decimals_enabled: true,
                 decimals: 3,
             },
+            features: Default::default(),
         };
         c.normalize(); // columnas de cada entrada, como tras cargar
         c

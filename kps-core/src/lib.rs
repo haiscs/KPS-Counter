@@ -21,18 +21,28 @@
 //! - [`i18n`]: textos de la interfaz en inglés y español.
 //! - [`settings`]: preferencias globales (idioma), comunes a todos los perfiles.
 //! - [`tapping`]: prueba de tapping (cuenta atrás, duración fija, KPS, BPM y consistencia).
+//! - [`features`]: funciones 2.0.0 de cada perfil (gráfica, manos, mapa de calor, temas…).
+//! - [`assets`]: imágenes y vídeos de los perfiles (carpetas, nombres, copiar y renombrar).
+//! - [`history`]: series de las gráficas del historial y exportación a CSV.
+//! - [`png`]: codificador PNG mínimo (fotogramas para OBS).
+//! - [`update`]: actualizaciones desde las Releases (versiones, SHA-256, log).
 //! - [`color`]: colores 0xRRGGBB en RGB y HEX (campos sincronizados de la ventana de ajustes).
 
+pub mod assets;
 pub mod color;
 pub mod config;
 pub mod engine;
+pub mod features;
 pub mod filter;
+pub mod history;
 pub mod i18n;
 pub mod keys;
 pub mod layout;
 pub mod mouse;
+pub mod png;
 pub mod preset;
 pub mod settings;
 pub mod stats;
 pub mod tabs;
 pub mod tapping;
+pub mod update;

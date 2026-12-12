@@ -90,6 +90,22 @@ pub fn sample() -> Preset {
                 max_kps: 11,
             }],
         }],
+        taps: vec![super::TapRecord {
+            at: 1_764_700_100,
+            seconds: 10,
+            presses: 123,
+            max_kps: 15,
+            avg_kps_milli: 12_300,
+            bpm_milli: 184_500,
+            sd_micros: Some(8_250),
+        }],
     };
+    p.config.features.hold_time = true;
+    p.config.features.live_graph.enabled = true;
+    p.config
+        .features
+        .hands
+        .set(KeyId::X, Some(crate::features::Hand::Left));
+    p.config.features.auto_exe = "osu!.exe".into();
     p
 }

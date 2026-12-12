@@ -11,6 +11,9 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 pub const SETTINGS_FILE: &str = "settings.json";
+/// Puerto predeterminado del servidor para OBS y el mínimo admitido (sin puertos reservados).
+pub const DEFAULT_OBS_PORT: u16 = 7317;
+pub const MIN_OBS_PORT: u16 = 1024;
 
 /// Qué hace el botón Minimizar de la ventana.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -98,6 +101,13 @@ pub struct Settings {
     pub always_hide: bool,
     /// Modo de actualización elegido; `None` si todavía no se ha preguntado (primera apertura).
     pub update_mode: Option<UpdateMode>,
+    /// Cambio automático de perfil según el juego en primer plano (2.0.0).
+    pub auto_switch: bool,
+    /// Servidor local para OBS (solo `127.0.0.1`).
+    pub obs_enabled: bool,
+    pub obs_port: u16,
+    /// Usar la imagen universal en los perfiles sin imagen propia.
+    pub universal_image: bool,
 }
 
 impl Settings {
@@ -115,6 +125,10 @@ impl Default for Settings {
             close: CloseAction::default(),
             always_hide: true,
             update_mode: None,
+            auto_switch: false,
+            obs_enabled: false,
+            obs_port: DEFAULT_OBS_PORT,
+            universal_image: false,
         }
     }
 }
@@ -152,6 +166,18 @@ pub fn parse(text: &str) -> Settings {
             s.always_hide = b;
         }
         s.update_mode = code("updates").as_deref().and_then(UpdateMode::parse);
+        let flag = |k: &str| root.get(k).and_then(Value::as_bool);
+        s.auto_switch = flag("auto_switch").unwrap_or(false);
+        s.universal_image = flag("universal_image").unwrap_or(false);
+        if let Some(obs) = root.get("obs") {
+            s.obs_enabled = obs.get("enabled").and_then(Value::as_bool).unwrap_or(false);
+            s.obs_port = obs
+                .get("port")
+                .and_then(Value::as_u64)
+                .and_then(|p| u16::try_from(p).ok())
+                .filter(|&p| p >= MIN_OBS_PORT)
+                .unwrap_or(DEFAULT_OBS_PORT);
+        }
     }
     s
 }
@@ -164,6 +190,9 @@ pub fn to_json(s: &Settings) -> String {
         "minimize_button": s.minimize.code(),
         "close_button": s.close.code(),
         "always_hide": s.always_hide,
+        "auto_switch": s.auto_switch,
+        "universal_image": s.universal_image,
+        "obs": { "enabled": s.obs_enabled, "port": s.obs_port },
     });
     if let (Some(mode), Value::Object(map)) = (s.update_mode, &mut root) {
         map.insert("updates".into(), Value::from(mode.code()));
@@ -260,6 +289,24 @@ mod tests {
             assert!(!load(&path).always_hide, "no toca el resto");
         }
         assert_eq!(parse(r#"{"updates":"sometimes"}"#).update_mode, None);
+        update(&path, |s| {
+            s.auto_switch = true;
+            s.obs_enabled = true;
+            s.obs_port = 8123;
+            s.universal_image = true;
+        })
+        .unwrap();
+        let s = load(&path);
+        assert!(s.auto_switch && s.obs_enabled && s.universal_image);
+        assert_eq!(s.obs_port, 8123);
+        assert_eq!(
+            parse(r#"{"obs":{"enabled":true,"port":80}}"#).obs_port,
+            DEFAULT_OBS_PORT
+        );
+        assert!(
+            !parse("{}").obs_enabled,
+            "las funciones nuevas empiezan desactivadas"
+        );
         std::fs::write(&path, "{ dañado").unwrap();
         assert_eq!(load(&path), Settings::default());
         assert_eq!(parse(r#"{"language":"de"}"#).language, Lang::En);

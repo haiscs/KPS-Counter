@@ -1,7 +1,9 @@
 //! Lectura y validación del JSON de un perfil (todos los esquemas conocidos).
 
 use super::migration::migrate;
-use super::{parse_utc, LoadError, Memory, Preset, SessionRecord, TabMemory, MAX_HISTORY};
+use super::{
+    parse_utc, LoadError, Memory, Preset, SessionRecord, TabMemory, TapRecord, MAX_HISTORY,
+};
 use crate::config::{
     Autosave, AutosaveMode, Config, Hotkey, IntervalUnit, StatsScope, TabDef, WindowGeometry,
     MAX_KPS_DECIMALS, MAX_OPACITY, MIN_KPS_DECIMALS, MIN_OPACITY,
@@ -130,7 +132,7 @@ impl<'a> Section<'a> {
 }
 
 /// Identificador de entrada: `key:0x002C`, `mouse:MB4`... o el formato del esquema 1 (`0x002C`).
-fn parse_key(v: &Value) -> Option<KeyId> {
+pub fn parse_key(v: &Value) -> Option<KeyId> {
     KeyId::parse_id(v.as_str()?)
 }
 
@@ -345,8 +347,16 @@ fn parse_configuration(root: &Map<String, Value>, warnings: &mut Vec<String>) ->
     let stats_scope = s.parsed("stats_scope", d.stats_scope, |v| {
         StatsScope::parse(v.as_str()?)
     });
+    let (features, bad) = crate::features::from_json(s.get("features"), parse_key);
+    for field in bad {
+        s.warnings.push(trf(
+            T::WarnInvalidValue,
+            &[&format!("configuration.features.{field}")],
+        ));
+    }
     let line_count = lines.len();
     let mut cfg = Config {
+        features,
         autosave,
         kps_display,
         keys,
@@ -484,6 +494,7 @@ fn parse_memory(root: &Map<String, Value>, warnings: &mut Vec<String>) -> Memory
         last_used_at: s.time("last_used_at"),
         history,
         tabs,
+        taps: parse_taps(s.get("taps"), s.warnings),
     };
     // Coherencia: el total nunca puede ser menor que la suma por tecla.
     let sum: u64 = m.per_key.iter().map(|(_, n)| n).sum();
@@ -492,6 +503,41 @@ fn parse_memory(root: &Map<String, Value>, warnings: &mut Vec<String>) -> Memory
         m.total_presses = sum;
     }
     m
+}
+
+/// `memory.taps`: resultados de la prueba de tapping (los inválidos se descartan con un aviso).
+fn parse_taps(v: Option<&Value>, warnings: &mut Vec<String>) -> Vec<TapRecord> {
+    let Some(items) = v.and_then(Value::as_array) else {
+        if v.is_some() {
+            warnings.push(trf(T::WarnInvalidValue, &[&"memory.taps"]));
+        }
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for item in recent(items) {
+        let time = item.get("at").and_then(Value::as_str).and_then(parse_utc);
+        let milli = |k: &str| {
+            item.get(k)
+                .and_then(Value::as_f64)
+                .filter(|x| x.is_finite() && *x >= 0.0)
+        };
+        let record = (|| {
+            Some(TapRecord {
+                at: time?,
+                seconds: u32::try_from(item.get("seconds")?.as_u64()?).ok()?,
+                presses: item.get("presses")?.as_u64()?,
+                max_kps: u32::try_from(item.get("max_kps")?.as_u64()?).ok()?,
+                avg_kps_milli: (milli("avg_kps")? * 1000.0).round() as u64,
+                bpm_milli: (milli("bpm")? * 1000.0).round() as u64,
+                sd_micros: milli("interval_sd_ms").map(|x| (x * 1000.0).round() as u64),
+            })
+        })();
+        match record {
+            Some(r) => out.push(r),
+            None => warnings.push(trf(T::WarnInvalidValue, &[&"memory.taps"])),
+        }
+    }
+    out
 }
 
 fn parse_session(item: &Value) -> Option<SessionRecord> {

@@ -112,6 +112,7 @@ pub fn to_json(preset: &Preset, saved_at: i64) -> String {
                 "decimals_enabled": c.kps_display.decimals_enabled,
                 "decimals": c.kps_display.decimals,
             },
+            "features": crate::features::to_json(&c.features),
         },
         "memory": {
             "total_presses": m.total_presses,
@@ -132,6 +133,15 @@ pub fn to_json(preset: &Preset, saved_at: i64) -> String {
                 "max_kps": t.max_kps,
                 "max_kps_at": time_value(t.max_kps_at),
                 "history": t.history.iter().map(session_json).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+            "taps": m.taps.iter().map(|t| json!({
+                "at": format_utc(t.at),
+                "seconds": t.seconds,
+                "presses": t.presses,
+                "max_kps": t.max_kps,
+                "avg_kps": t.avg_kps(),
+                "bpm": t.bpm(),
+                "interval_sd_ms": t.sd_ms(),
             })).collect::<Vec<_>>(),
         },
     });

@@ -6,7 +6,7 @@ use crate::i18n::{tr, trf, T};
 use serde_json::{Map, Value};
 use std::path::Path;
 
-/// Migraciones entre versiones del esquema. Los esquemas 2 y 3 solo añaden campos (y el 2 cambia
+/// Migraciones entre versiones del esquema. Los esquemas 2, 3 y 4 solo añaden campos (el 4: `configuration.features` y `memory.taps`) (y el 2 cambia
 /// el formato de los identificadores); el lector acepta todos los formatos (`configuration.keys`
 /// y `memory.per_key[].key` del esquema 1; entradas sin `tab` del esquema 2), así que el documento
 /// no necesita transformarse.
@@ -15,7 +15,7 @@ pub(super) fn migrate(
     root: Map<String, Value>,
 ) -> Result<Map<String, Value>, LoadError> {
     match version {
-        1..=3 => Ok(root),
+        1..=4 => Ok(root),
         v if v > SCHEMA_VERSION => Err(LoadError::Newer(v)),
         v => Err(LoadError::Damaged(trf(T::ErrUnknownSchema, &[&v]))),
     }

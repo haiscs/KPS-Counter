@@ -16,6 +16,45 @@ pub struct SessionRecord {
     pub max_kps: u32,
 }
 
+/// Resultado guardado de una prueba de tapping. Los valores con decimales se guardan en
+/// milésimas (y la desviación en microsegundos) para que la memoria siga siendo comparable
+/// exactamente.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TapRecord {
+    pub at: i64,
+    pub seconds: u32,
+    pub presses: u64,
+    pub max_kps: u32,
+    pub avg_kps_milli: u64,
+    pub bpm_milli: u64,
+    /// Desviación típica del tiempo entre pulsaciones, en µs (`None` con menos de 3 pulsaciones).
+    pub sd_micros: Option<u64>,
+}
+
+impl TapRecord {
+    pub fn from_result(r: &crate::tapping::TapResult, at: i64) -> TapRecord {
+        let milli = |x: f64| (x.max(0.0) * 1000.0).round() as u64;
+        TapRecord {
+            at,
+            seconds: r.seconds,
+            presses: r.presses,
+            max_kps: r.max_kps,
+            avg_kps_milli: milli(r.avg_kps),
+            bpm_milli: milli(r.bpm),
+            sd_micros: r.interval_sd_ms.map(milli),
+        }
+    }
+    pub fn avg_kps(&self) -> f64 {
+        self.avg_kps_milli as f64 / 1000.0
+    }
+    pub fn bpm(&self) -> f64 {
+        self.bpm_milli as f64 / 1000.0
+    }
+    pub fn sd_ms(&self) -> Option<f64> {
+        self.sd_micros.map(|v| v as f64 / 1000.0)
+    }
+}
+
 /// Estadísticas históricas persistentes de un preset.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Memory {
@@ -34,6 +73,8 @@ pub struct Memory {
     /// Récord e historial propios de cada pestaña (por id estable). Se conservan aunque la
     /// pestaña se elimine, como `per_key` conserva entradas que ya no están configuradas.
     pub tabs: Vec<TabMemory>,
+    /// Últimas [`MAX_HISTORY`] pruebas de tapping, de la más antigua a la más reciente.
+    pub taps: Vec<TapRecord>,
 }
 
 /// Memoria propia de una pestaña. Su total histórico no se guarda aparte: es la suma de
@@ -48,6 +89,14 @@ pub struct TabMemory {
 }
 
 impl Memory {
+    /// Añade el resultado de una prueba de tapping (conserva las [`MAX_HISTORY`] últimas).
+    pub fn add_tap(&mut self, record: TapRecord) {
+        self.taps.push(record);
+        if self.taps.len() > MAX_HISTORY {
+            self.taps.drain(..self.taps.len() - MAX_HISTORY);
+        }
+    }
+
     pub fn get(&self, key: KeyId) -> u64 {
         self.per_key
             .iter()

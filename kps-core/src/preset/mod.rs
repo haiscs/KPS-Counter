@@ -58,9 +58,9 @@ mod writer;
 
 pub use autosave::{compose, Health, PressContext, PressSink, Saver, SaverStats, SAVER_THREAD};
 pub use catalog::{matches_query, Catalog, Entry, Rejected};
-pub use memory::{Memory, SessionRecord, TabMemory, MAX_HISTORY};
+pub use memory::{Memory, SessionRecord, TabMemory, TapRecord, MAX_HISTORY};
 pub use migration::from_legacy_ini;
-pub use parser::from_json;
+pub use parser::{from_json, parse_key as parse_key_value, MAX_LIST_ITEMS};
 pub use run::ProfileRun;
 pub use storage::{
     atomic_write, backup_path, create_preset, dated_copy, ensure_writable_dir, file_stem_for,
@@ -74,7 +74,7 @@ use crate::i18n::{tr, trf, T};
 use std::fmt;
 
 /// Versión actual del esquema JSON.
-pub const SCHEMA_VERSION: u64 = 3;
+pub const SCHEMA_VERSION: u64 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preset {

@@ -145,6 +145,8 @@ catalog! {
     HotkeyInvalid => "The shortcut must include Ctrl, Alt, Shift or Win, unless it is an F1–F24 key (so that game keys are not blocked).",
         "El atajo debe incluir Ctrl, Alt, Shift o Win, salvo que sea una tecla F1–F24 (para no bloquear teclas del juego).";
     HotkeyTaken => "The shortcut {0} is already used by another application.", "El atajo {0} ya lo usa otra aplicación.";
+    HotkeyIsReset => "{0} is already the shortcut to reset the session.", "{0} ya es el atajo para reiniciar la sesión.";
+    HotkeyIsHide => "{0} is already the show/hide shortcut.", "{0} ya es el atajo para mostrar/ocultar.";
     ClickThroughNotice => "The window will ignore mouse clicks.\nTo turn this off use the menu of the tray icon. Shortcut to hide/show: {0}.",
         "La ventana ignorará los clics del ratón.\nPara desactivarlo usa el menú del icono de la bandeja del sistema. Atajo para ocultar/mostrar: {0}.";
     AutostartDisabled => "KPS Counter will no longer start with Windows.\nOnly its automatic start entry was removed.",
@@ -294,6 +296,132 @@ catalog! {
     UpdAsk => "Off (ask when there is a new version)", "Desactivado (preguntar si hay versión nueva)";
     UpdDownload => "On (download, ask before applying)", "Activado (descargar y preguntar antes de aplicar)";
     UpdAlways => "Always (download, apply and restart)", "Siempre (descargar, aplicar y reiniciar)";
+
+    // ---- Funciones de la 2.0.0 en el overlay ---------------------------------------------
+    MenuRenamePreset => "Rename profile…", "Renombrar perfil…";
+    RenamePresetTitle => "Rename profile", "Renombrar perfil";
+    RenamePresetLabel => "New name of the profile (its image folder is renamed too):", "Nuevo nombre del perfil (su carpeta de imágenes también cambia de nombre):";
+    RenameAssetsError => "The profile was renamed, but its image folder (“{0}”) could not be renamed: {1}", "El perfil cambió de nombre, pero su carpeta de imágenes («{0}») no se pudo renombrar: {1}";
+    MenuTapTest => "Tapping test…", "Prueba de tapping…";
+    MenuTapCancel => "Close the tapping test", "Cerrar la prueba de tapping";
+    MenuHistoryWindow => "History and charts…", "Historial y gráficas…";
+    TapTitle => "Tapping test", "Prueba de tapping";
+    TapDurationLabel => "Duration in seconds ({0}–{1}):", "Duración en segundos ({0}–{1}):";
+    TapDurationInvalid => "Type a whole number of seconds from {0} to {1}.", "Escribe un número entero de segundos de {0} a {1}.";
+    TapGetReady => "Get ready · {0} s test · every key of the profile counts", "Prepárate · prueba de {0} s · cuentan todas las teclas del perfil";
+    TapGo => "GO!", "¡YA!";
+    TapWaiting => "The time starts with your first press", "El tiempo empieza con tu primera pulsación";
+    TapCancelHint => "Right-click → Close the tapping test to cancel", "Clic derecho → Cerrar la prueba de tapping para cancelar";
+    TapRunning => "{0} presses · {1} KPS", "{0} pulsaciones · {1} KPS";
+    TapAvg => "{0} KPS average", "{0} KPS de media";
+    TapMaxBpm => "Max {0} KPS · ≈{1} BPM · {2} presses in {3} s", "Máx. {0} KPS · ≈{1} BPM · {2} pulsaciones en {3} s";
+    TapConsistencyMs => "Consistency: ±{0} ms", "Consistencia: ±{0} ms";
+    TapConsistencyUr => "Unstable rate: {0}", "Unstable rate: {0}";
+    TapConsistencyBoth => "Consistency: ±{0} ms · UR {1}", "Consistencia: ±{0} ms · UR {1}";
+    TapCloseHint => "Saved in the history · click to close", "Guardado en el historial · haz clic para cerrar";
+    FxHands => "L {0}% · R {1}%", "Izq. {0}% · Der. {1}%";
+    FxHandLeft => "Left", "Izquierda";
+    FxHandRight => "Right", "Derecha";
+    FxHandDefault => "Default ({0})", "Default ({0})";
+    FxSoundError => "The record sound could not be loaded ({0}): {1}. Choose a .wav file or another .ogg.", "No se pudo cargar el sonido del récord ({0}): {1}. Elige un archivo .wav u otro .ogg.";
+    FxObsError => "The OBS output could not start on port {0}: {1}. Choose another port in Settings → General.", "No se pudo iniciar la salida para OBS en el puerto {0}: {1}. Elige otro puerto en Configuración → General.";
+    FxImageError => "Some images could not be opened:\n{0}", "No se pudieron abrir algunas imágenes:\n{0}";
+    FxAutoError => "Automatic profile switch: “{0}” could not be opened ({1}).", "Cambio automático de perfil: no se pudo abrir «{0}» ({1}).";
+
+    // ---- Ventana de historial ----------------------------------------------------------------
+    HistTitle => "History — {0}", "Historial — {0}";
+    HistGraph => "Chart:", "Gráfica:";
+    HistRecord => "Record progression (per session)", "Evolución del récord (por sesión)";
+    HistPerDay => "Presses per day", "Pulsaciones por día";
+    HistTaps => "Tapping tests (average and max KPS)", "Pruebas de tapping (KPS medio y máximo)";
+    HistExport => "Export CSV:", "Exportar CSV:";
+    HistCsvSessions => "Sessions…", "Sesiones…";
+    HistCsvKeys => "Totals per key…", "Totales por tecla…";
+    HistCsvTaps => "Tapping…", "Tapping…";
+    HistRecordSummary => "Record: {0} KPS · {1} sessions in the history (up to 1000)", "Récord: {0} KPS · {1} sesiones en el historial (hasta 1000)";
+    HistPerDaySummary => "{0} days with presses · best day: {1} · total: {2}", "{0} días con pulsaciones · mejor día: {1} · total: {2}";
+    HistTapsSummary => "{0} tests · best average: {1} KPS", "{0} pruebas · mejor media: {1} KPS";
+    HistTapsLegend => "accent: average KPS · grey: max KPS", "acento: KPS medio · gris: KPS máximo";
+    HistEmpty => "No data yet", "Todavía no hay datos";
+    HistExported => "Saved:\n{0}", "Guardado:\n{0}";
+    HistExportError => "Could not save {0}:\n{1}", "No se pudo guardar {0}:\n{1}";
+
+    // ---- Open Settings: funciones de la 2.0.0 ---------------------------------------------
+    SetPageFeatures => "Features", "Funciones";
+    SetPageExtras => "Extras", "Extras";
+    SetNone => "(none)", "(ninguno)";
+    SetRemove => "Remove", "Quitar";
+    SetChooseFile => "Choose…", "Elegir…";
+    SetTapping => "Tapping test (start it from the right-click menu)", "Prueba de tapping (se inicia desde el menú del clic derecho)";
+    SetBpmFactor => "BPM = KPS ×", "BPM = KPS ×";
+    SetConsistency => "Consistency:", "Consistencia:";
+    SetConsistencyMs => "Milliseconds (±ms)", "Milisegundos (±ms)";
+    SetConsistencyUr => "Unstable rate (osu! style)", "Unstable rate (estilo osu!)";
+    SetConsistencyBoth => "Both", "Las dos";
+    SetTapHint => "15 = 1/4 streams", "15 = streams de 1/4";
+    SetLive => "On the overlay", "En el overlay";
+    SetGraph => "Live KPS graph (total KPS)", "Gráfica de KPS en vivo (KPS total)";
+    SetGraphSeconds => "Last:", "Últimos:";
+    SetHold => "Duration of the last press in each cell (long notes)", "Duración de la última pulsación en cada celda (long notes)";
+    SetHands => "Left/right hand balance", "Balance mano izquierda/derecha";
+    SetHandsEdit => "Hand of each key…", "Mano de cada tecla…";
+    SetHeat => "Heatmap (live KPS)", "Mapa de calor (KPS en vivo)";
+    SetHeatKeys => "Number of each key", "Número de cada tecla";
+    SetHeatBig => "Big number (total KPS)", "Cifra grande (KPS total)";
+    SetHeatFps => "Transition:", "Transición:";
+    SetHeatLevels => "Colors and levels…", "Colores y niveles…";
+    SetHeatNote => "The heatmap redraws the overlay several times per second while it is on, so it uses a little extra CPU. It never paints over the background image; it tints the image of each cell.", "El mapa de calor redibuja el overlay varias veces por segundo mientras está activo, así que usa algo más de CPU. Nunca pinta sobre la imagen de fondo; sí tiñe la imagen de cada celda.";
+    SetAlert => "When the record is beaten", "Al superar el récord";
+    SetAlertFlash => "Flash", "Destello";
+    SetAlertSound => "Sound", "Sonido";
+    SetAlertPick => "Sound file…", "Archivo de sonido…";
+    SetAlertTest => "Play", "Probar";
+    SetAlertNoFile => "No sound file chosen (.wav or .ogg).", "No se ha elegido ningún sonido (.wav u .ogg).";
+    SetSoundFiles => "Sounds", "Sonidos";
+    SetResetHotkey => "Shortcut to reset the session (optional)", "Atajo para reiniciar la sesión (opcional)";
+    SetAuto => "Automatic profile switch", "Cambio automático de perfil";
+    SetAutoExe => "Program for this profile:", "Programa de este perfil:";
+    SetAutoNote => "E.g. osu!.exe. Turn it on in General.", "P. ej. osu!.exe. Se activa en General.";
+    SetImages => "Image or video (PNG, JPG, GIF, MP4)", "Imagen o vídeo (PNG, JPG, GIF, MP4)";
+    SetImgBackground => "Background image", "Imagen de fondo";
+    SetImgCells => "Image of each key", "Imagen de cada tecla";
+    SetImgCellsEdit => "Choose the image of each key…", "Elegir la imagen de cada tecla…";
+    SetImgStatus => "Background of this profile: {0} · keys with an image: {1} of {2}. The files are copied to presets\\assets-for-presets.", "Fondo de este perfil: {0} · teclas con imagen: {1} de {2}. Los archivos se copian a presets\\assets-for-presets.";
+    SetImageFiles => "Images and videos", "Imágenes y vídeos";
+    SetVideoWarning => "A video (MP4) is decoded continuously while it is shown, which can increase GPU and CPU use. PNG is recommended for a still image.\n\nUse this video anyway?", "Un vídeo (MP4) se decodifica de forma continua mientras se muestra, lo que puede aumentar el uso de GPU y CPU. Para una imagen fija se recomienda PNG.\n\n¿Usar este vídeo de todos modos?";
+    SetImportError => "Could not copy {0}:\n{1}", "No se pudo copiar {0}:\n{1}";
+    SetTheme => "Theme:", "Tema:";
+    SetThemeApply => "Apply theme", "Aplicar tema";
+    SetThemeNote => "A theme sets the three colors and the heatmap colors. Everything stays editable.", "Un tema cambia los tres colores y los del mapa de calor. Todo sigue siendo editable.";
+    ThemeDefault => "Default", "Predeterminado";
+    ThemeMidnight => "Midnight", "Medianoche";
+    ThemeForest => "Forest", "Bosque";
+    ThemeSunset => "Sunset", "Atardecer";
+    ThemeMono => "Monochrome", "Monocromo";
+    ThemeLight => "Light", "Claro";
+    SetGlobalFeatures => "For every profile", "Para todos los perfiles";
+    SetAutoSwitch => "Switch profile automatically by the program in the foreground", "Cambiar de perfil automáticamente según el programa en primer plano";
+    SetObs => "OBS output (Browser Source)", "Salida para OBS (Browser Source)";
+    SetObsPort => "Port:", "Puerto:";
+    SetObsPortInvalid => "The port must be a number from {0} to 65535.", "El puerto debe ser un número de {0} a 65535.";
+    SetUniversal => "Universal image", "Imagen universal";
+    SetHandsTitle => "Hand of each key", "Mano de cada tecla";
+    SetHandsNote => "Choose the hand of each key. “Default” splits each row in two halves (left half → left hand); mouse buttons count as the right hand.", "Elige la mano de cada tecla. «Default» divide cada fila en dos mitades (mitad izquierda → mano izquierda); los botones del ratón cuentan como mano derecha.";
+    SetHandsHand => "Hand:", "Mano:";
+    SetLevelsTitle => "Heatmap colors", "Colores del mapa de calor";
+    SetLevelsNote => "Each level gives the color at that KPS; between levels the color blends smoothly. From 2 to 8 levels.", "Cada nivel da el color a ese KPS; entre niveles el color se mezcla de forma suave. De 2 a 8 niveles.";
+    SetLevelAdd => "Add level", "Añadir nivel";
+    SetLevelRemove => "Remove level", "Quitar nivel";
+    SetLevelDefaults => "Default levels", "Niveles predeterminados";
+    SetCellsTitle => "Image of each key", "Imagen de cada tecla";
+    SetCellsNote => "Choose a key and its image (PNG recommended). The image fills the cell; the heatmap tints it and a pressed key is highlighted with the accent color.", "Elige una tecla y su imagen (se recomienda PNG). La imagen llena la celda; el mapa de calor la tiñe y una tecla pulsada se resalta con el color de acento.";
+
+    UpdFirstTitle => "Updates", "Actualizaciones";
+    UpdFirstHeading => "How do you want to get new versions of KPS Counter?", "¿Cómo quieres recibir las versiones nuevas de KPS Counter?";
+    UpdFirstNote => "New versions are looked for in the Releases of KPS Counter on GitHub. Click an option and close this window; you can change it later in Settings → General.", "Las versiones nuevas se buscan en las Releases de KPS Counter en GitHub. Haz clic en una opción y cierra esta ventana; se puede cambiar después en Configuración → General.";
+    UpdAvailable => "KPS Counter {0} is available (you have {1}).\n\nUpdate now? A copy of the current version is kept as KPS-Counter.exe.bak and the program restarts.", "Está disponible KPS Counter {0} (tienes la {1}).\n\n¿Actualizar ahora? Se guarda una copia de la versión actual como KPS-Counter.exe.bak y el programa se reinicia.";
+    UpdDownloaded => "KPS Counter {0} has been downloaded and verified (you have {1}).\n\nApply it now? A copy of the current version is kept as KPS-Counter.exe.bak and the program restarts.", "Se ha descargado y verificado KPS Counter {0} (tienes la {1}).\n\n¿Aplicarla ahora? Se guarda una copia de la versión actual como KPS-Counter.exe.bak y el programa se reinicia.";
+    UpdFailed => "The update to {0} failed: {1}\n\nThe current version keeps working. Details: {2}", "La actualización a la {0} falló: {1}\n\nLa versión actual sigue funcionando. Detalles: {2}";
 
     // ---- Selector de perfiles ---------------------------------------------------------------
     SelNever => "never", "nunca";
