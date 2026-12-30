@@ -34,34 +34,45 @@ impl App {
         self.config.spacing.step()
     }
 
-    /// Tamaños que se dibujan: los de la pestaña, con el provisional si se está estirando.
-    pub(super) fn display_spans(&self) -> Vec<layout::Span> {
-        let mut spans = self.view_spans.clone();
-        if let Some(r) = &self.resize {
-            if let Some(s) = spans.get_mut(r.index) {
-                *s = r.span;
-            }
+    /// Distribución actual de la pestaña visible.
+    fn base(&self) -> Base {
+        Base {
+            keys: self.view_keys.clone(),
+            places: layout::places(&self.view_lines, &self.view_cols, &self.view_spans),
+            vertical: self.config.vertical,
         }
-        spans
     }
 
-    /// Borde derecho o inferior de una entrada bajo el punto (para estirarla), en modo
-    /// «Organizar». La zona va desde un poco dentro de la entrada hasta media separación fuera.
+    /// Borde de una entrada bajo el punto (para estirarla), en modo «Organizar». La zona va desde
+    /// un poco dentro de la entrada hasta media separación fuera.
     pub(super) fn resize_edge_at(&self, x: i32, y: i32) -> Option<(usize, Edge)> {
         if !self.can_arrange() || self.drag.is_some() {
             return None;
         }
         let (_, gap, cells) = self.geometry();
-        let inside = (gap + 2).clamp(4, 10);
         let outside = (gap / 2).max(2);
-        let near = |pos: i32, edge: i32| pos >= edge - inside && pos < edge + outside;
+        // En celdas pequeñas la zona se estrecha: el centro siempre sirve para mover.
+        let inside = |size: i32| (gap + 2).clamp(4, 10).min(size / 5).max(2);
+        let near = |pos: i32, from: i32, to: i32| {
+            let inside = inside(to - from);
+            if pos >= to - inside && pos < to + outside {
+                Some(true)
+            } else if pos >= from - outside && pos < from + inside {
+                Some(false)
+            } else {
+                None
+            }
+        };
         let mut best = None;
         for (i, c) in cells.iter().enumerate().take(self.view_keys.len()) {
-            if (c.top..c.bottom).contains(&y) && near(x, c.right) {
-                return Some((i, Edge::Right));
+            if (c.top..c.bottom).contains(&y) {
+                if let Some(end) = near(x, c.left, c.right) {
+                    return Some((i, if end { Edge::Right } else { Edge::Left }));
+                }
             }
-            if best.is_none() && (c.left..c.right).contains(&x) && near(y, c.bottom) {
-                best = Some((i, Edge::Bottom));
+            if best.is_none() && (c.left..c.right).contains(&x) {
+                best = near(y, c.top, c.bottom)
+                    .map(|end| (i, if end { Edge::Bottom } else { Edge::Top }));
             }
         }
         best
@@ -82,71 +93,43 @@ impl App {
             &self.view_spans,
             self.config.vertical,
         );
-        let base = self.view_spans.get(index).copied().unwrap_or_default();
+        let base = self.base();
         self.drag = None;
         self.resize = Some(Resize {
             index,
-            key: self.view_keys[index],
             edge,
             grab: (x, y),
-            base,
             quarter,
-            span: base,
+            result: base.places.clone(),
+            base,
         });
         self.request_frame();
         true
     }
 
-    /// Movimiento al estirar: tamaño provisional en pasos del paso elegido, sin solapes.
-    /// Devuelve el borde (para el cursor) si hay un estirado en curso.
+    /// Movimiento al estirar: tamaño provisional en pasos del paso elegido. Ni la ventana ni la
+    /// escala cambian hasta soltar. Devuelve el borde (para el cursor) si hay un estirado.
     pub(super) fn update_resize(&mut self, x: i32, y: i32) -> Option<Edge> {
         let step = self.step() as i32;
-        let vertical = self.config.vertical;
-        let r = self.resize.as_ref()?;
-        // En orientación vertical las líneas son columnas: el borde derecho cambia el alto
-        // (hacia las líneas siguientes) y el inferior, el ancho (a lo largo de la línea).
-        let (delta, px) = match r.edge {
-            Edge::Right => (x - r.grab.0, r.quarter.0),
-            Edge::Bottom => (y - r.grab.1, r.quarter.1),
-        };
-        let along = (r.edge == Edge::Right) != vertical;
-        let base = if along { r.base.w } else { r.base.h } as i32;
-        let steps = (delta as f32 / px.max(0.5) / step as f32).round() as i32;
-        let (min, max) = if along {
-            (layout::UNIT as i32, layout::MAX_SPAN_W as i32)
-        } else {
-            (layout::UNIT as i32, layout::MAX_SPAN_H as i32)
-        };
-        let with = |k: i32| {
-            let n = (base + k * step).clamp(min, max) as u8;
-            if along {
-                layout::Span { w: n, h: r.base.h }
-            } else {
-                layout::Span { w: r.base.w, h: n }
-            }
-        };
-        // Si el tamaño pedido pisaría a otra entrada, se queda en el mayor (o menor) que cabe,
-        // siempre en pasos del paso elegido.
-        let (index, edge) = (r.index, r.edge);
-        let mut k = steps;
-        let span = loop {
-            let s = with(k);
-            if k == 0
-                || layout::can_resize(
-                    &self.view_lines,
-                    &self.view_cols,
-                    &self.view_spans,
-                    index,
-                    s,
-                )
-            {
-                break s;
-            }
-            k -= k.signum();
-        };
         let r = self.resize.as_mut()?;
-        if r.span != span {
-            r.span = span;
+        let (delta, px) = if r.edge.is_horizontal() {
+            (x - r.grab.0, r.quarter.0)
+        } else {
+            (y - r.grab.1, r.quarter.1)
+        };
+        let side = r.edge.side(r.base.vertical);
+        let mut k = (delta as f32 / px.max(0.5) / step as f32).round() as i32;
+        // Si no cabe en la cuadrícula máxima, el mayor tamaño que sí.
+        let result = loop {
+            match layout::stretch(&r.base.places, r.index, side, k * step) {
+                Some(p) => break p,
+                None if k == 0 => break r.base.places.clone(),
+                None => k -= k.signum(),
+            }
+        };
+        let edge = r.edge;
+        if r.result != result {
+            r.result = result;
             self.request_frame();
         }
         Some(edge)
@@ -157,19 +140,24 @@ impl App {
         self.update_resize(x, y);
         let r = self.resize.take()?;
         invalidate(self.hwnd);
-        if r.span == r.base || self.view_keys.get(r.index) != Some(&r.key) {
+        if r.result == r.base.places || self.base() != r.base {
             return None;
         }
+        self.apply_places(&r.base, &r.result)
+    }
+
+    /// Adopta la distribución resultante de un gesto. Aquí (y no antes) puede crecer la ventana.
+    fn apply_places(&mut self, base: &Base, result: &[layout::Place]) -> Option<String> {
         let t = self.config.active_tab;
-        if !self.config.set_span(t, r.key, r.span) {
+        if !self.config.set_view(t, &base.keys, result) {
             return None;
         }
         self.keys_changed()
     }
 
-    /// Celda vacía de la cuadrícula bajo el punto, en modo «Organizar»: (línea, columna). Sirve
-    /// para añadir una entrada justo ahí.
-    pub(super) fn empty_cell_at(&self, x: i32, y: i32) -> Option<(usize, usize)> {
+    /// Hueco de la cuadrícula bajo el punto, en modo «Organizar»: (x, y) en cuartos. Sirve para
+    /// añadir una entrada justo ahí.
+    pub(super) fn empty_cell_at(&self, x: i32, y: i32) -> Option<(i32, i32)> {
         if !self.can_arrange() || self.cell_at(x, y).is_some() {
             return None;
         }
@@ -187,8 +175,8 @@ impl App {
             None,
             self.step(),
         )? {
-            Target::Cell { line, col } => Some((line, col)),
-            Target::NewLine { .. } => None,
+            Target::At { x, y } => Some((x, y)),
+            Target::Swap(_) | Target::NewLine { .. } => None,
         }
     }
 
@@ -248,11 +236,11 @@ impl App {
             return false;
         };
         let (_, _, cells) = self.geometry();
-        let offset = cells.get(from).map_or(0, |c| {
+        let offset = cells.get(from).map_or((0, 0), |c| {
             if self.config.vertical {
-                y - c.top
+                (y - c.top, x - c.left)
             } else {
-                x - c.left
+                (x - c.left, y - c.top)
             }
         });
         self.drag = Some(Drag {
@@ -262,13 +250,7 @@ impl App {
             active: false,
             target: None,
             result: None,
-            base: (
-                self.view_keys.clone(),
-                self.view_lines.clone(),
-                self.config.vertical,
-            ),
-            base_cols: self.view_cols.clone(),
-            base_spans: self.view_spans.clone(),
+            base: self.base(),
             offset,
             tab_target: None,
         });
@@ -295,7 +277,6 @@ impl App {
             }
             drag.active = true;
         }
-        let (keys, lines, vertical) = &drag.base;
         // Sobre otra pestaña: soltar mueve la entrada a esa pestaña.
         drag.tab_target = over_tab;
         let target = if over_tab.is_some() {
@@ -308,10 +289,10 @@ impl App {
             layout::target_at(
                 area,
                 gap,
-                lines,
-                &drag.base_cols,
-                &drag.base_spans,
-                *vertical,
+                &self.view_lines,
+                &self.view_cols,
+                &self.view_spans,
+                drag.base.vertical,
                 x,
                 y,
                 Some(grab),
@@ -320,9 +301,7 @@ impl App {
         };
         if target != drag.target {
             drag.target = target;
-            drag.result = target.and_then(|t| {
-                layout::apply(keys, lines, &drag.base_cols, &drag.base_spans, drag.from, t)
-            });
+            drag.result = target.and_then(|t| layout::move_to(&drag.base.places, drag.from, t));
         }
         let valid = drag.target.is_some() || drag.tab_target.is_some();
         self.request_frame();
@@ -339,29 +318,19 @@ impl App {
         if !drag.active {
             return None; // fue un clic, no un arrastre
         }
-        let (base_keys, base_lines, base_vertical) = &drag.base;
-        if self.view_keys != *base_keys
-            || self.view_lines != *base_lines
-            || self.view_cols != drag.base_cols
-            || self.view_spans != drag.base_spans
-            || self.config.vertical != *base_vertical
-        {
+        if self.base() != drag.base {
             return None; // la distribución cambió durante el arrastre: se descarta
         }
         if let Some(dst) = drag.tab_target {
             // Traslado a otra pestaña: la entrada (y sus estadísticas) pasan a esa pestaña.
-            let key = *base_keys.get(drag.from)?;
+            let key = *drag.base.keys.get(drag.from)?;
             if !self.config.move_key_to_tab(key, dst) {
                 return None;
             }
             return self.keys_changed();
         }
-        let (keys, lines, cols) = drag.result?; // fuera de la zona o en el mismo sitio
-        let t = self.config.active_tab;
-        if !self.config.set_view(t, &keys, &lines, &cols) {
-            return None;
-        }
-        self.keys_changed()
+        let result = drag.result?; // fuera de la zona o en el mismo sitio
+        self.apply_places(&drag.base, &result)
     }
 
     // -----------------------------------------------------------------------------------------
@@ -535,9 +504,62 @@ impl App {
         self.apply_window_style();
     }
 
-    /// Estado visual del arrastre activo para el renderizador (sin el texto, que se toma
-    /// prestado al construir la vista).
+    /// Marca de un sitio provisional sobre la distribución actual (ver [`layout::mark`]).
+    fn place_mark(&self, place: layout::Place) -> (RECT, bool) {
+        let (area, gap, _) = self.geometry();
+        let (r, frame) = layout::mark(
+            area,
+            gap,
+            &self.view_lines,
+            &self.view_cols,
+            &self.view_spans,
+            self.config.vertical,
+            place,
+            gap.max(3),
+        );
+        (render::to_rect(r), frame)
+    }
+
+    /// Entradas (sin contar `who`) que cambiarían de sitio al soltar.
+    fn displaced(&self, who: usize, base: &Base, result: &[layout::Place]) -> Vec<render::Moved> {
+        let changed = base.places.iter().zip(result).enumerate();
+        changed
+            .filter(|&(i, (a, b))| i != who && a != b)
+            .map(|(i, (_, &b))| {
+                let (to, frame) = self.place_mark(b);
+                render::Moved {
+                    index: i,
+                    to,
+                    frame,
+                }
+            })
+            .collect()
+    }
+
+    /// Estado visual del arrastre o estirado activo para el renderizador (sin el texto, que se
+    /// toma prestado al construir la vista).
     pub(super) fn drag_view(&self) -> Option<DragView<'static>> {
+        if let Some(r) = &self.resize {
+            // La entrada con su tamaño nuevo, a la misma escala que antes.
+            let p = *r.result.get(r.index)?;
+            let (ghost, frame) = self.place_mark(p);
+            let (w, h) = if r.base.vertical {
+                (p.h, p.w)
+            } else {
+                (p.w, p.h)
+            };
+            return Some(DragView {
+                from: r.index,
+                ghost,
+                indicator: Some(ghost),
+                indicator_frame: frame,
+                label: &[],
+                size: wide_no_nul(&layout::size_text(w, h)),
+                valid: true,
+                tab_target: None,
+                moved: self.displaced(r.index, &r.base, &r.result),
+            });
+        }
         let drag = self.drag.as_ref().filter(|d| d.active)?;
         let (area, gap, cells) = self.geometry();
         let cell = render::to_rect(*cells.get(drag.from)?);
@@ -552,22 +574,26 @@ impl App {
             right: shrink(cell.right, gx) + cx - gx,
             bottom: shrink(cell.bottom, gy) + cy - gy,
         };
-        let (_, lines, vertical) = &drag.base;
+        let mut moved = Vec::new();
         let (indicator, indicator_frame) = match (drag.target, &drag.result) {
-            (Some(t), Some(_)) => {
-                let span = drag.base_spans.get(drag.from).copied().unwrap_or_default();
-                let (r, frame) = layout::indicator(
+            (Some(Target::NewLine { at, .. }), Some(_)) => {
+                // Las de debajo bajan todas: basta con la barra.
+                let bar = layout::line_mark(
                     area,
                     gap,
-                    lines,
-                    &drag.base_cols,
-                    &drag.base_spans,
-                    *vertical,
-                    t,
-                    span,
+                    &self.view_lines,
+                    &self.view_cols,
+                    &self.view_spans,
+                    drag.base.vertical,
+                    at,
                     gap.max(3),
                 );
-                (Some(render::to_rect(r)), frame)
+                (Some(render::to_rect(bar)), false)
+            }
+            (Some(_), Some(result)) => {
+                moved = self.displaced(drag.from, &drag.base, result);
+                let (r, frame) = self.place_mark(*result.get(drag.from)?);
+                (Some(r), frame)
             }
             _ => (None, false),
         };
@@ -581,8 +607,10 @@ impl App {
             indicator,
             indicator_frame,
             label: &[],
+            size: Vec::new(),
             valid: drag.target.is_some() || tab_target.is_some(),
             tab_target,
+            moved,
         })
     }
 
@@ -598,7 +626,7 @@ impl App {
     /// justo (sin salir del área de trabajo del monitor). Solo se llama al confirmar un cambio de
     /// distribución o de entradas, nunca durante un arrastre, y nunca reduce la ventana.
     pub(super) fn ensure_room(&mut self) {
-        if self.config.keys.is_empty() || self.drag.is_some() {
+        if self.config.keys.is_empty() || self.drag.is_some() || self.resize.is_some() {
             return;
         }
         // SAFETY: consultas y cambio de tamaño de la ventana propia con estructuras locales.

@@ -132,6 +132,11 @@ fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8]) {
 }
 
 fn serve(mut stream: TcpStream, latest: &Mutex<Latest>) {
+    // En Windows la conexión hereda el modo no bloqueante del socket de escucha: sin esto, una
+    // petición que tarda un instante en llegar se cortaría sin respuesta.
+    if stream.set_nonblocking(false).is_err() {
+        return;
+    }
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
     let mut buf = Vec::with_capacity(1024);
@@ -236,5 +241,19 @@ mod tests {
         assert_eq!(&png[at..at + 8], b"\x89PNG\r\n\x1a\n");
         assert!(String::from_utf8_lossy(&get("/", "attacker.example")).starts_with("HTTP/1.1 403"));
         assert!(String::from_utf8_lossy(&get("/secret", &local)).starts_with("HTTP/1.1 404"));
+    }
+
+    /// El navegador puede conectar un instante antes de enviar la petición: hay que esperarla.
+    #[test]
+    fn a_request_that_arrives_late_is_answered() {
+        let server = (40100..40200)
+            .find_map(|p| Server::start(p).ok())
+            .expect("puerto libre");
+        let mut s = TcpStream::connect(("127.0.0.1", server.port)).unwrap();
+        std::thread::sleep(Duration::from_millis(150));
+        write!(s, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
+        let mut out = Vec::new();
+        s.read_to_end(&mut out).unwrap();
+        assert!(out.starts_with(b"HTTP/1.1 200 OK"));
     }
 }

@@ -72,6 +72,12 @@ impl App {
         let mut client: RECT = unsafe { zeroed() };
         // SAFETY: ventana propia; puntero a un RECT local.
         unsafe { GetClientRect(self.hwnd, &mut client) };
+        // Minimizada no tiene área de cliente: se dibuja con el último tamaño conocido.
+        if client.right > 0 && client.bottom > 0 {
+            self.last_client = (client.right, client.bottom);
+        } else {
+            (client.right, client.bottom) = self.last_client;
+        }
         // Con teclado y ratón a la vez, el KPS se desglosa por dispositivo.
         let keys = &self.view_keys;
         let has = |d: Device| keys.iter().any(|k| k.device() == d);
@@ -98,8 +104,6 @@ impl App {
             format_kps(value, self.config.kps_display.decimals)
         });
         let cells = self.fx.cell_frames();
-        // Mientras se estira una entrada se dibuja con el tamaño provisional.
-        let spans = self.display_spans();
         let view = View {
             kps_text: kps_text.as_deref(),
             snapshot: &snapshot,
@@ -109,7 +113,7 @@ impl App {
             keys: &self.view_keys,
             lines: &self.view_lines,
             cols: &self.view_cols,
-            spans: &spans,
+            spans: &self.view_spans,
             tabs: &self.tab_names,
             active_tab: self.config.active_tab,
             tab_drag: self.tab_drag_view(),
@@ -142,6 +146,32 @@ impl App {
         }
     }
 
+    /// Dibuja en memoria un fotograma para OBS: la ventana está oculta o minimizada y Windows no
+    /// envía WM_PAINT. Respeta el límite de fotogramas de esa salida.
+    pub(super) fn paint_offscreen(&mut self) {
+        if self.fx.obs.is_none() || on_screen(self.hwnd) {
+            return; // en pantalla ya se encarga WM_PAINT
+        }
+        if let Some(wait) = self.fx_obs_wait() {
+            schedule_offscreen(self.hwnd, wait);
+            return;
+        }
+        // SAFETY: DC de la ventana propia, liberado al terminar. Sirve para crear superficies
+        // compatibles; lo que se copia en él se descarta porque la ventana no está en pantalla.
+        unsafe {
+            let hdc = GetDC(self.hwnd);
+            if !hdc.is_null() {
+                self.paint(hdc);
+                ReleaseDC(self.hwnd, hdc);
+            }
+        }
+    }
+
+    /// `true` si alguien ve los fotogramas: la ventana está visible o la salida para OBS activa.
+    pub(super) fn is_watched(&self) -> bool {
+        self.is_visible() || self.fx.obs.is_some()
+    }
+
     pub(super) fn is_visible(&self) -> bool {
         // SAFETY: consulta sobre la ventana propia.
         unsafe { IsWindowVisible(self.hwnd) != 0 }
@@ -151,7 +181,7 @@ impl App {
         // SW_SHOWNOACTIVATE: al mostrarla con el atajo no se roba el foco al juego.
         // SAFETY: ventana propia.
         unsafe { ShowWindow(self.hwnd, if visible { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
-        // Oculta: el temporizador de 1 ms se detiene (no hay nada que dibujar).
+        // Oculta y sin salida para OBS: el temporizador de 1 ms se detiene (nada que dibujar).
         self.sync_runtime(true);
         self.fx_sync();
     }
@@ -283,9 +313,10 @@ impl App {
             }
         }
 
-        // --- KPS con decimales a 1000 Hz (solo con la ventana visible) ---
+        // --- KPS con decimales a 1000 Hz (solo si alguien ve los fotogramas) ---
+        self.fx_sync_obs();
         let kd = self.config.kps_display;
-        let wanted = kd.decimals_enabled && self.is_visible();
+        let wanted = kd.decimals_enabled && self.is_watched();
         // Ámbito del cálculo: la pestaña activa (estadísticas independientes) o toda la instancia.
         let scope = self
             .tab_scope()
@@ -468,6 +499,7 @@ impl App {
         self.autosave_ticker = None;
         // Servidor para OBS, vídeos e imágenes: se detienen y liberan aquí.
         self.fx = features::Fx::default();
+        OBS_ACTIVE.store(false, Ordering::Release);
         self.remember_geometry();
         self.save_now();
         self.tray.remove(self.hwnd);
@@ -480,6 +512,7 @@ impl App {
             KillTimer(self.hwnd, features::TIMER_AUTO);
             KillTimer(self.hwnd, TIMER_DECAY);
             KillTimer(self.hwnd, TIMER_FRAME);
+            KillTimer(self.hwnd, TIMER_OFFSCREEN);
             KillTimer(self.hwnd, TIMER_SAVE);
         }
         self.renderer.release();

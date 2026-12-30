@@ -72,7 +72,7 @@ Esta guía explica cómo usarlo. Para el funcionamiento interno, consulta
 |---|---|
 | **Perfil: …** · *Cambiar de perfil…* · *Renombrar perfil…* · *Abrir otra instancia* | Guarda el perfil actual y vuelve al selector; cambia el nombre del perfil (sus imágenes también se renombran; el archivo conserva su nombre); abre otra instancia con su propio selector. |
 | *Ocultar* / *Mostrar* | Igual que el atajo global. |
-| **Entradas** | *Añadir tecla…* (pulsa la tecla; Esc cancela), *Añadir botón del ratón* (MB1–MB5), *Añadir rueda del ratón* (arriba, abajo, izquierda, derecha); para cada entrada (`KEY: Z`, `MOUSE: MB4`…): *Cambiar tecla…*, *Mover a pestaña*, *Quitar*; *Restablecer entradas (Z, X)*. |
+| **Entradas** | *Añadir tecla…* (pulsa la tecla; Esc cancela), *Añadir botón del ratón* (MB1–MB5), *Añadir rueda del ratón* (arriba, abajo, izquierda, derecha), *Ajustes generales…*: una ventana con la lista completa de entradas (`KEY: Z`, `MOUSE: MB4`…) para añadir, *Cambiar tecla…*, mover a otra pestaña, *Quitar* o *Restablecer entradas (Z, X)…*. También está en *Abrir configuración… › Este perfil*. |
 | **Pestañas** | *Nueva pestaña…*, abrir, *Cambiar nombre…*, *Mover a la izquierda / derecha*, *Eliminar…*. |
 | **Disposición** | *Organizar arrastrando*, *Paso completo* / *Paso de 1/2* / *Paso de 1/4*, *Filas* / *Columnas*, *Todo en una línea*, *Una por línea*. |
 | **Estadísticas** | Resumen de la memoria histórica; *Historial y gráficas…* (ver [Historial y gráficas](#historial-y-gráficas)); *Reiniciar sesión* (conserva el histórico); *Borrar memoria histórica…* (con confirmación y copia de seguridad). |
@@ -87,7 +87,7 @@ momento.
 
 | Página | Contenido |
 |---|---|
-| **Este perfil** (se guarda en el perfil) | Ventana: compacto, sin bordes, siempre visible, fondo transparente, ignorar clics del ratón, opacidad. Estadísticas: independientes por pestaña o compartidas; récord y total (predeterminado) o solo esta sesión; decimales (1, 2 o 3) con las frecuencias medidas. Autoguardado (solo al cerrar y al cambiar / con un intervalo fijo / después de cada pulsación) y su intervalo. Atajo ocultar/mostrar (*Cambiar…* y pulsa el atajo nuevo). *Restablecer las preferencias del perfil…* (conserva las estadísticas). |
+| **Este perfil** (se guarda en el perfil) | Ventana: compacto, sin bordes, siempre visible, fondo transparente, ignorar clics del ratón, opacidad. Estadísticas: independientes por pestaña o compartidas; récord y total (predeterminado) o solo esta sesión; decimales (1, 2 o 3) con las frecuencias medidas. Autoguardado (solo al cerrar y al cambiar / con un intervalo fijo / después de cada pulsación) y su intervalo. Atajo ocultar/mostrar (*Cambiar…* y pulsa el atajo nuevo). Número de entradas y *Ajustes generales…* (la ventana de entradas). *Restablecer las preferencias del perfil…* (conserva las estadísticas). |
 | **Funciones** (se guarda en el perfil) | Prueba de tapping: factor de BPM (con los ajustes 1/2 … 1/8), decimales del BPM, consistencia en ms, UR o ambas. En el overlay: gráfica en vivo y su duración (10–30 s), duración de la pulsación, balance de manos y *Mano de cada tecla…*. Mapa de calor: cifra de cada tecla, cifra grande, velocidad de transición (7–15 fps) y *Colores y niveles…*. |
 | **Extras** (se guarda en el perfil) | Aviso de récord (destello, sonido, *Archivo de sonido…*, *Probar*). Atajo para reiniciar la sesión (*Cambiar…*, *Quitar*). Programa para el cambio automático de perfil. Imagen de fondo e imagen de cada tecla. |
 | **Colores** (se guarda en el perfil) | Fondo, texto y acento, cada uno en RGB (0–255) y en HEX (`#RRGGBB` o `#RGB`); al escribir en uno se actualizan el otro y la ventana. *Por defecto* restablece cada color. *Tema* + *Aplicar tema* pone de una vez los tres colores y los del mapa de calor (Predeterminado, Medianoche, Bosque, Atardecer, Monocromo, Claro); todo sigue siendo editable. |
@@ -183,8 +183,8 @@ activado.
 
 - Solo escucha en `127.0.0.1` (no se puede acceder desde otros equipos), solo responde a `GET` y
   rechaza las peticiones cuyo `Host` no sea local.
-- La imagen se actualiza cuando se dibuja el overlay: con la ventana oculta, OBS conserva la última
-  imagen.
+- Se sigue actualizando con la ventana oculta o minimizada (desde la 2.1.1), incluidos los
+  decimales, la gráfica, el mapa de calor, los GIF y los vídeos.
 
 ### Historial y gráficas
 
@@ -248,34 +248,41 @@ barra de estado indica «Organizando: arrastra o estira por un borde · Esc: ter
 
 - **Cuadrícula con posiciones fijas**: cada entrada guarda su fila y su **columna**. Los huecos se
   respetan y nada se compacta hacia la izquierda: Num 1 puede quedar en la columna 5 aunque la 4
-  esté vacía. El ancho de la cuadrícula es la última columna usada.
+  esté vacía. La cuadrícula va de la primera columna usada a la última.
 - **Paso** (menú *Disposición*): *Paso completo* (predeterminado) mueve y estira las entradas de
   casilla en casilla; *Paso de 1/2* y *Paso de 1/4* permiten colocarlas a media casilla o a un
   cuarto, por ejemplo para desplazar una fila media tecla como en un teclado real. Cambiar el
   paso no mueve nada: las entradas se quedan exactamente donde están.
-- **Estira** una entrada arrastrando su **borde derecho** (ancho) o su **borde inferior** (alto);
-  sobre el borde, el cursor cambia a ↔ o ↕. Crece o encoge en pasos del paso elegido (1, 1½, 1¾
-  casillas…), desde 1 casilla hasta 8 de ancho y 4 líneas de alto, y se detiene en la entrada
-  siguiente en vez de taparla. Las letras miden lo mismo que en una casilla normal. Como al
-  arrastrar, el tamaño nuevo se aplica al soltar y **Esc** lo cancela. En orientación *Columnas*
-  los bordes se intercambian: el inferior estira a lo largo de la línea y el derecho hacia las
-  líneas siguientes.
-- **Arrastra** una entrada (a partir de unos píxeles de movimiento; un clic no mueve nada). Su
-  celda queda vacía, una copia sigue al cursor y un **contorno** marca dónde quedaría (con su
-  tamaño):
-  - un sitio **libre** → la entrada se coloca ahí, ajustada al paso elegido (si pisaría a otra
-    entrada, el contorno desaparece y soltar no cambia nada);
+- **Estira** una entrada arrastrando cualquiera de sus **cuatro bordes**: izquierdo o derecho
+  (ancho), superior o inferior (alto); sobre el borde, el cursor cambia a ↔ o ↕. El borde opuesto
+  no se mueve. Crece o encoge en pasos del paso elegido (1, 1½, 1¾ casillas…), desde 1 casilla
+  hasta 8 de ancho y 4 de alto, y muestra su tamaño nuevo (`1¾ × 1`). Las letras miden lo mismo
+  que en una casilla normal.
+- **Arrastra** una entrada en cualquier dirección (a partir de unos píxeles de movimiento; un clic
+  no mueve nada). Su celda queda vacía, una copia sigue al cursor y un **contorno** marca dónde
+  quedaría (con su tamaño):
+  - un sitio **libre** → la entrada se coloca ahí, ajustada al paso elegido en los dos sentidos:
+    con *Paso de 1/2* o *de 1/4* también puede quedar media casilla o un cuarto más arriba o más
+    abajo que su fila;
   - celda **ocupada** → las dos entradas se **intercambian**;
-  - justo a la **derecha de la última columna** (una barra vertical) → una columna nueva;
+  - a la **izquierda de la primera columna o a la derecha de la última** (hasta una casilla más
+    allá) → la cuadrícula crece por ese lado;
   - cerca del borde superior o inferior de una fila (izquierdo o derecho de una columna), una
-    barra de lado a lado → **línea nueva**, en la misma columna;
+    barra de lado a lado → **línea nueva**, en la misma columna; también por encima de la primera
+    fila y por debajo de la última;
   - sobre la cabecera de otra pestaña → la entrada se mueve a esa pestaña.
-
-  Ninguna otra entrada cambia de sitio.
+- **Una entrada que estorba** pasa a la **fila siguiente**, al hueco más cercano (o a la **columna
+  siguiente**, si estiras hacia arriba o hacia abajo). Si no hay sitio en ninguna, se crea una
+  nueva al final. Mientras arrastras se ve adónde iría; si vuelves atrás, recupera su sitio.
+  Ninguna otra entrada se mueve.
+- **La ventana y el tamaño de las casillas no cambian hasta que sueltas**. Una fila o columna que
+  aún no existe se muestra como una barra en ese borde.
 - **Suelta** para aplicar el cambio. Solo entonces se modifica la distribución, y se guarda una
-  sola vez. Soltar fuera de la zona de entradas, pulsar **Esc**, hacer **clic derecho**, ocultar
+  sola vez. Soltar lejos de la zona de entradas, pulsar **Esc**, hacer **clic derecho**, ocultar
   la ventana o pasar el foco a otra ventana **cancela** el arrastre sin cambiar nada.
-- Las líneas que quedan vacías desaparecen. No hay límite de líneas; la cuadrícula se adapta al
+- Las líneas que quedan vacías desaparecen, y también el espacio vacío en cualquier lado de la
+  cuadrícula: si estiras una entrada más allá de la primera columna y luego la encoges, las
+  columnas que se añadieron se quitan. Los huecos entre entradas se respetan. La cuadrícula se adapta al
   tamaño de la ventana. Si una distribución deja las celdas por debajo de un tamaño legible, la
   ventana crece lo justo al soltar (sin salir de la pantalla).
 - **Clic derecho** sobre una entrada: *Empezar una línea nueva aquí* (conserva su columna),
@@ -296,7 +303,7 @@ barra de estado indica «Organizando: arrastra o estira por un borde · Esc: ter
 - Cada entrada pertenece a **una sola pestaña** de la instancia: no se puede añadir dos veces (se
   avisa en qué pestaña está). *Entradas › Añadir tecla a «pestaña»…* añade a la pestaña visible.
 - **Mover entradas entre pestañas**: arrastra la celda sobre la cabecera de otra pestaña (modo
-  *Organizar*) o usa *Mover a pestaña*. La entrada se mueve (no se copia) con todas sus
+  *Organizar*) o elige otra *Pestaña* en *Entradas › Ajustes generales…*. La entrada se mueve (no se copia) con todas sus
   pulsaciones. En el mismo modo, arrastrar una cabecera reordena las pestañas.
 - **Eliminar una pestaña con entradas** pregunta qué hacer: *Sí* las mueve a otra pestaña, *No*
   deja de supervisarlas (sus conteos se quedan en la memoria del perfil y vuelven si se añaden de
@@ -425,7 +432,7 @@ KPS(t) = (n − 1) + cabeza + cola
   guardadas siguen siendo conteos enteros exactos.
 - Se recalcula a 1000 Hz con un temporizador de alta resolución
   (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`, sin espera activa) y solo se repinta cuando cambia la
-  cifra. Con la ventana oculta se detiene. El submenú muestra las frecuencias **medidas**: cálculos
+  cifra. Con la ventana oculta se detiene, salvo con la salida para OBS activa. El submenú muestra las frecuencias **medidas**: cálculos
   por segundo, fotogramas dibujados por segundo y refresco del monitor.
 
 ### Idioma
@@ -516,7 +523,8 @@ opciones globales están en `presets\settings.json`, y las imágenes copiadas en
 - `tab`, `line` y `position` fijan la distribución: `line` es la línea dentro de su pestaña y
   `position` dónde empieza la entrada dentro de su línea, en **cuartos de casilla** (0, 4, 8…
   son casillas enteras; 2 es media casilla; los huecos se respetan). `width` y `height` son su
-  tamaño en cuartos (solo se escriben si está estirada; 4 × 4 es una casilla; hasta 32 × 16).
+  tamaño en cuartos (solo se escriben si está estirada; 4 × 4 es una casilla; hasta 32 × 16), y `offset`,
+  cuántos cuartos empieza por debajo de su línea (solo se escribe si no es 0).
   Una posición que pisaría otra entrada o pasa de 64 casillas se recoloca en el primer hueco libre
   de su fila, con un aviso al abrir. `layout.orientation` es `rows` (líneas = filas) o `columns`
   (líneas = columnas); `layout.spacing` es `full`, `half` o `quarter`.
@@ -618,8 +626,6 @@ autoguardado predeterminado).
 - Máximo 32 entradas monitorizadas por instancia (entre todas las pestañas) y 32 pestañas. Al
   **añadir o quitar** entradas se reinicia el KPS instantáneo (ventana de 1 s); reordenarlas no.
   Los totales se conservan siempre.
-- La zona para crear una columna nueva al arrastrar (justo a la derecha de la última) es
-  estrecha. No hay opción de número de columnas: el ancho es la última columna usada.
 - Si el proceso se termina a la fuerza, se pierden como mucho las pulsaciones de los últimos 30 s
   (con el autoguardado predeterminado; con *Después de cada pulsación*, como mucho las que
   esperaban a la escritura en curso).
@@ -627,7 +633,6 @@ autoguardado predeterminado).
   ediciones *N* necesitan el *Media Feature Pack*). Los vídeos se reproducen sin sonido.
 - Los sonidos `.ogg` deben ser Ogg **Vorbis**; otros códecs dentro de un `.ogg` (p. ej. Opus) solo
   funcionan si Windows tiene un decodificador para ellos. Un `.wav` funciona siempre.
-- La salida para OBS solo se actualiza mientras el overlay está visible.
 - El cambio automático de perfil mira el programa en primer plano una vez por segundo, así que
   tarda 1–2 s en cambiar.
 

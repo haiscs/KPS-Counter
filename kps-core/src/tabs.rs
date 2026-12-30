@@ -16,7 +16,7 @@
 use crate::config::{default_tab_name, Config, TabDef};
 use crate::engine::MAX_KEYS;
 use crate::keys::KeyId;
-use crate::layout::{self, Span};
+use crate::layout::{self, Place, Span};
 use std::ops::Range;
 
 /// Máximo de pestañas por instancia.
@@ -64,51 +64,86 @@ impl Config {
     }
 
     /// Reconstruye la lista plana desde los bloques (descarta líneas vacías). Cada entrada
-    /// conserva su columna ([`Config::columns`]); ver [`layout::fit`]. Devuelve las entradas
-    /// que hubo que recolocar en la primera celda libre de su línea (columna repetida o fuera
-    /// del ancho máximo), para poder avisar.
+    /// conserva su columna ([`Config::columns`]) y su tamaño ([`Config::spans`]); ver
+    /// [`layout::fit`]. Devuelve las entradas que hubo que recolocar en la primera celda libre de
+    /// su línea (columna repetida o fuera del ancho máximo), para poder avisar.
     pub fn set_blocks(&mut self, blocks: Blocks) -> Vec<KeyId> {
-        let mut keys = Vec::new();
-        let mut lines = Vec::new();
+        let (mut keys, mut lines) = (Vec::new(), Vec::new());
+        let (mut columns, mut spans) = (Vec::new(), Vec::new());
+        let mut moved = Vec::new();
+        // Pestaña por pestaña: cada una es una cuadrícula aparte.
         for (t, block) in blocks.into_iter().enumerate() {
-            let mut count = 0;
-            for line in block.into_iter().filter(|l| !l.is_empty()) {
-                lines.push(line.len());
-                keys.extend(line);
-                count += 1;
+            let (items, sizes) = layout::join(block);
+            let wanted: Vec<Option<usize>> = items.iter().map(|&k| self.column_of(k)).collect();
+            let sized: Vec<Span> = items.iter().map(|&k| self.span_of(k)).collect();
+            let (items, cols, relocated) = layout::fit(&items, &sizes, &wanted, &sized);
+            moved.extend(relocated);
+            let sized: Vec<Span> = items.iter().map(|&k| self.span_of(k)).collect();
+            // Sin solapes entre líneas y con la cuadrícula en su origen.
+            let sized = layout::cap_heights(&sizes, &cols, &sized);
+            let tab = layout::to_lines(&items, &layout::places(&sizes, &cols, &sized));
+            if let Some(def) = self.tabs.get_mut(t) {
+                def.lines = tab.sizes.len();
             }
-            if let Some(tab) = self.tabs.get_mut(t) {
-                tab.lines = count;
-            }
-        }
-        let wanted: Vec<Option<usize>> = keys.iter().map(|&k| self.column_of(k)).collect();
-        let spans: Vec<Span> = keys.iter().map(|&k| self.span_of(k)).collect();
-        let (keys, cols, moved) = layout::fit(&keys, &lines, &wanted, &spans);
-        self.columns = keys.iter().copied().zip(cols.iter().copied()).collect();
-        self.keys = keys;
-        self.lines = lines;
-        // Altos sin solapes con las líneas siguientes, pestaña por pestaña (cada una es una
-        // cuadrícula aparte).
-        let mut new_spans = Vec::new();
-        let (mut key_at, mut line_at) = (0, 0);
-        for tab in &self.tabs {
-            let sizes = &self.lines
-                [line_at.min(self.lines.len())..(line_at + tab.lines).min(self.lines.len())];
-            let n: usize = sizes.iter().sum();
-            let keys = &self.keys[key_at..key_at + n];
-            let wanted: Vec<Span> = keys.iter().map(|&k| self.span_of(k)).collect();
-            let capped = layout::cap_heights(sizes, &cols[key_at..key_at + n], &wanted);
-            new_spans.extend(
-                keys.iter()
+            columns.extend(tab.items.iter().copied().zip(tab.cols));
+            spans.extend(
+                tab.items
+                    .iter()
                     .copied()
-                    .zip(capped)
+                    .zip(tab.spans)
                     .filter(|(_, s)| !s.is_default()),
             );
-            key_at += n;
-            line_at += tab.lines;
+            keys.extend(tab.items);
+            lines.extend(tab.sizes);
         }
-        self.spans = new_spans;
+        self.keys = keys;
+        self.lines = lines;
+        self.columns = columns;
+        self.spans = spans;
         moved
+    }
+
+    /// Entradas de la pestaña `t` y el sitio de cada una en su cuadrícula.
+    pub fn view_places(&self, t: usize) -> (Vec<KeyId>, Vec<Place>) {
+        let (keys, lines) = self.view(t);
+        let places = layout::places(&lines, &self.view_cols(t), &self.view_spans(t));
+        (keys, places)
+    }
+
+    /// Sustituye las entradas de la pestaña `t` por `keys`, cada una en su sitio.
+    fn put_view(&mut self, t: usize, keys: &[KeyId], places: &[Place]) {
+        let new = layout::to_lines(keys, places);
+        self.columns.retain(|(k, _)| !keys.contains(k));
+        self.spans.retain(|(k, _)| !keys.contains(k));
+        self.columns
+            .extend(new.items.iter().copied().zip(new.cols.iter().copied()));
+        self.spans
+            .extend(new.items.iter().copied().zip(new.spans.iter().copied()));
+        let mut blocks = self.blocks();
+        blocks[t] = layout::split(&new.items, &new.sizes);
+        self.set_blocks(blocks);
+    }
+
+    /// Quita una entrada de su pestaña; las demás se quedan donde están (solo desaparece su fila
+    /// si se queda vacía). Devuelve el sitio que ocupaba.
+    fn take_out(&mut self, key: KeyId) -> Option<Place> {
+        let t = self.tab_of(key)?;
+        let (mut keys, mut places) = self.view_places(t);
+        let i = keys.iter().position(|&k| k == key)?;
+        keys.remove(i);
+        let place = places.remove(i);
+        self.put_view(t, &keys, &places);
+        self.columns.retain(|&(k, _)| k != key);
+        self.spans.retain(|&(k, _)| k != key);
+        Some(place)
+    }
+
+    /// Añade una entrada de tamaño `w` × `h` detrás de la última de la última línea de `t`.
+    fn append(&mut self, t: usize, key: KeyId, w: i32, h: i32) {
+        let (mut keys, mut places) = self.view_places(t);
+        places.push(layout::after_last(&places, w, h));
+        keys.push(key);
+        self.put_view(t, &keys, &places);
     }
 
     /// Tamaño de una entrada (una casilla si no está estirada).
@@ -122,27 +157,6 @@ impl Config {
     /// Tamaños de las entradas de la pestaña `t`, en el orden de [`Config::view`].
     pub fn view_spans(&self, t: usize) -> Vec<Span> {
         self.view(t).0.iter().map(|&k| self.span_of(k)).collect()
-    }
-
-    /// Estira (o encoge) una entrada de la pestaña `t`. `false` si se solaparía con otra o no
-    /// cambia nada.
-    pub fn set_span(&mut self, t: usize, key: KeyId, span: Span) -> bool {
-        let (keys, lines) = self.view(t);
-        let Some(i) = keys.iter().position(|&k| k == key) else {
-            return false;
-        };
-        let cols = self.view_cols(t);
-        let spans = self.view_spans(t);
-        if spans[i] == span || !layout::can_resize(&lines, &cols, &spans, i, span) {
-            return false;
-        }
-        self.spans.retain(|&(k, _)| k != key);
-        if !span.is_default() {
-            self.spans.push((key, span));
-        }
-        let blocks = self.blocks();
-        self.set_blocks(blocks);
-        true
     }
 
     /// Columna guardada de una entrada (`None` si no tiene: va tras la anterior de su línea).
@@ -159,16 +173,6 @@ impl Config {
         let wanted: Vec<Option<usize>> = keys.iter().map(|&k| self.column_of(k)).collect();
         let spans: Vec<Span> = keys.iter().map(|&k| self.span_of(k)).collect();
         layout::fit(&keys, &lines, &wanted, &spans).1
-    }
-
-    /// Fija la columna de cada entrada de `keys` (sin aplicar todavía: lo hace `set_blocks`).
-    fn store_columns(&mut self, keys: &[KeyId], cols: &[usize]) {
-        for (&key, &col) in keys.iter().zip(cols) {
-            match self.columns.iter_mut().find(|(k, _)| *k == key) {
-                Some(entry) => entry.1 = col,
-                None => self.columns.push((key, col)),
-            }
-        }
     }
 
     /// Coherencia de pestañas y entradas: al menos una pestaña, ids únicos y no nulos, nombres
@@ -245,22 +249,22 @@ impl Config {
         (block.into_iter().flatten().collect(), lines)
     }
 
-    /// Sustituye la distribución de la pestaña `t` (p. ej. tras arrastrar una entrada): entradas,
-    /// tamaño de cada línea y columna de cada entrada. `keys` debe contener las mismas entradas
-    /// que tenía la pestaña; si no, no se cambia nada.
-    pub fn set_view(&mut self, t: usize, keys: &[KeyId], lines: &[usize], cols: &[usize]) -> bool {
-        let (old, _) = self.view(t);
-        let mut a = old.clone();
+    /// Sustituye la distribución de la pestaña `t` (p. ej. tras arrastrar o estirar una entrada):
+    /// el sitio de cada entrada, incluido su tamaño. `keys` debe contener las mismas entradas que
+    /// tenía la pestaña y no puede haber solapes; si no, no se cambia nada.
+    pub fn set_view(&mut self, t: usize, keys: &[KeyId], places: &[Place]) -> bool {
+        let mut a = self.view(t).0;
         let mut b = keys.to_vec();
         a.sort_unstable();
         b.sort_unstable();
-        if a != b || cols.len() != keys.len() {
+        let new = layout::to_lines(keys, places);
+        if a != b
+            || places.len() != keys.len()
+            || !layout::is_valid(&new.sizes, &new.cols, &new.spans)
+        {
             return false;
         }
-        self.store_columns(keys, cols);
-        let mut blocks = self.blocks();
-        blocks[t] = layout::split(keys, lines);
-        self.set_blocks(blocks);
+        self.put_view(t, keys, places);
         true
     }
 
@@ -306,57 +310,32 @@ impl Config {
         if self.keys.contains(&key) || self.keys.len() >= MAX_KEYS || t >= self.tabs.len() {
             return false;
         }
-        self.columns.retain(|&(k, _)| k != key);
-        self.spans.retain(|&(k, _)| k != key);
-        let mut blocks = self.blocks();
-        match blocks[t].last_mut() {
-            Some(line) => line.push(key),
-            None => blocks[t].push(vec![key]),
-        }
-        self.set_blocks(blocks);
+        let unit = layout::UNIT as i32;
+        self.append(t, key, unit, unit);
         true
     }
 
-    /// Añade una entrada a la pestaña activa en la celda (`line`, `col`) elegida. Si la celda ya
-    /// está ocupada (o la línea no existe) se añade al final, como [`Config::add_input`]. Ninguna
-    /// otra entrada cambia de sitio. `line` = número de líneas de la pestaña: una línea nueva al
-    /// final.
-    pub fn add_input_at(&mut self, key: KeyId, line: usize, col: usize) -> bool {
+    /// Añade una entrada a la pestaña activa en la posición (`x`, `y`) elegida, en cuartos (ver
+    /// [`Place`]). Si pisaría a otra o queda fuera de la cuadrícula se añade al final, como
+    /// [`Config::add_input`]. Ninguna otra entrada cambia de sitio.
+    pub fn add_input_at(&mut self, key: KeyId, x: i32, y: i32) -> bool {
         let t = self.active_tab;
         if self.keys.contains(&key) || self.keys.len() >= MAX_KEYS || t >= self.tabs.len() {
             return false;
         }
-        let (_, lines) = self.view(t);
-        let cols = self.view_cols(t);
-        let spans = self.view_spans(t);
-        // ¿Cabe una casilla ahí sin pisar ninguna entrada (tampoco una alta de más arriba)?
-        let fits = line <= lines.len() && col + layout::UNIT <= layout::MAX_COLUMNS && {
-            let mut sizes = lines.clone();
-            let mut c = cols.clone();
-            let mut s = spans.clone();
-            let at: usize =
-                sizes.iter().take(line).sum::<usize>() + sizes.get(line).copied().unwrap_or(0);
-            match sizes.get_mut(line) {
-                Some(n) => *n += 1,
-                None => sizes.push(1),
-            }
-            c.insert(at, col);
-            s.insert(at, Span::default());
-            // `is_valid` no exige orden dentro de la línea.
-            layout::is_valid(&sizes, &c, &s)
-        };
+        let (mut keys, mut places) = self.view_places(t);
+        let new = Place::cell(x, y);
+        let bottom = places.iter().map(Place::bottom).max().unwrap_or(0);
+        let fits = x >= 0
+            && new.right() <= layout::MAX_COLUMNS as i32
+            && (0..=bottom).contains(&y)
+            && !places.iter().any(|p| p.overlaps(&new));
         if !fits {
             return self.add_input(key);
         }
-        self.columns.retain(|&(k, _)| k != key);
-        self.spans.retain(|&(k, _)| k != key);
-        self.columns.push((key, col));
-        let mut blocks = self.blocks();
-        match blocks[t].get_mut(line) {
-            Some(l) => l.push(key), // `set_blocks` la ordena por columna
-            None => blocks[t].push(vec![key]),
-        }
-        self.set_blocks(blocks);
+        keys.push(key);
+        places.push(new);
+        self.put_view(t, &keys, &places);
         true
     }
 
@@ -369,45 +348,21 @@ impl Config {
     }
 
     pub fn remove_key(&mut self, key: KeyId) -> bool {
-        if !self.keys.contains(&key) {
-            return false;
-        }
-        let blocks = self
-            .blocks()
-            .into_iter()
-            .map(|b| {
-                b.into_iter()
-                    .map(|l| l.into_iter().filter(|&k| k != key).collect())
-                    .collect()
-            })
-            .collect();
-        self.set_blocks(blocks);
-        true
+        self.take_out(key).is_some()
     }
 
     /// Mueve una entrada a la pestaña `dst` (al final de su última línea). Es un traslado: la
     /// entrada deja de estar en la pestaña de origen y conserva sus estadísticas.
     pub fn move_key_to_tab(&mut self, key: KeyId, dst: usize) -> bool {
-        if dst >= self.tabs.len() || self.tab_of(key) == Some(dst) || !self.keys.contains(&key) {
+        if dst >= self.tabs.len() || self.tab_of(key) == Some(dst) {
             return false;
         }
-        let mut blocks: Blocks = self
-            .blocks()
-            .into_iter()
-            .map(|b| {
-                b.into_iter()
-                    .map(|l| l.into_iter().filter(|&k| k != key).collect())
-                    .collect()
-            })
-            .collect();
-        match blocks[dst].iter_mut().rev().find(|l| !l.is_empty()) {
-            Some(line) => line.push(key),
-            None => blocks[dst].push(vec![key]),
-        }
-        // En la pestaña de destino va tras la última entrada de la línea, no en su columna
-        // anterior (que podría estar ocupada).
-        self.columns.retain(|&(k, _)| k != key);
-        self.set_blocks(blocks);
+        // En la pestaña de destino va tras la última entrada, no en su sitio anterior (que podría
+        // estar ocupado).
+        let Some(place) = self.take_out(key) else {
+            return false;
+        };
+        self.append(dst, key, place.w, place.h);
         true
     }
 
@@ -458,12 +413,23 @@ impl Config {
                 return false;
             }
         }
-        let mut blocks = self.blocks();
-        let removed = blocks.remove(t);
         if let RemoveTab::MoveTo(dst) = what {
-            let dst = if dst > t { dst - 1 } else { dst };
-            blocks[dst].extend(removed);
+            // Debajo de las que ya hay, con la misma disposición entre ellas.
+            let (moved, from) = self.view_places(t);
+            let (mut keys, mut places) = self.view_places(dst);
+            let bottom = places.iter().map(Place::bottom).max().unwrap_or(0);
+            keys.extend(moved);
+            places.extend(from.iter().map(|p| Place {
+                y: p.y + bottom,
+                ..*p
+            }));
+            let mut blocks = self.blocks();
+            blocks[t].clear();
+            self.set_blocks(blocks);
+            self.put_view(dst, &keys, &places);
         }
+        let mut blocks = self.blocks();
+        blocks.remove(t);
         let active_id = self.tabs[self.active_tab.min(self.tabs.len() - 1)].id;
         self.tabs.remove(t);
         self.set_blocks(blocks);
@@ -551,6 +517,20 @@ mod tests {
         ];
         c.normalize();
         c
+    }
+
+    /// `set_view` con entradas de una casilla, a partir de líneas y columnas.
+    fn set(c: &mut Config, t: usize, keys: &[KeyId], lines: &[usize], cols: &[usize]) -> bool {
+        c.set_view(t, keys, &layout::places(lines, cols, &[]))
+    }
+
+    /// Estira una entrada como al arrastrar uno de sus lados.
+    fn stretch(c: &mut Config, key: KeyId, side: layout::Side, amount: i32) -> bool {
+        let t = c.tab_of(key).unwrap();
+        let (keys, places) = c.view_places(t);
+        let i = keys.iter().position(|&k| k == key).unwrap();
+        let p = layout::stretch(&places, i, side, amount).unwrap();
+        c.set_view(t, &keys, &p)
     }
 
     #[test]
@@ -688,11 +668,11 @@ mod tests {
         let mut c = sample();
         let (mut keys, _) = c.view(2);
         keys.reverse();
-        assert!(c.set_view(2, &keys, &[1, 2], &[0, 0, 4]));
+        assert!(set(&mut c, 2, &keys, &[1, 2], &[0, 0, 4]));
         assert_eq!(c.view(2), (keys.clone(), vec![1, 2]));
         assert_eq!(c.tabs[2].lines, 2);
         assert!(
-            !c.set_view(2, &[k(0x2C)], &[1], &[0]),
+            !set(&mut c, 2, &[k(0x2C)], &[1], &[0]),
             "no puede robar entradas de otra pestaña"
         );
         assert_eq!(c.keys.len(), 9);
@@ -702,7 +682,7 @@ mod tests {
     fn with_gap() -> Config {
         let mut c = sample();
         let (keys, lines) = c.view(0); // [Z X] [C V]
-        assert!(c.set_view(0, &keys, &lines, &[0, 4, 0, 16]));
+        assert!(set(&mut c, 0, &keys, &lines, &[0, 4, 0, 16]));
         c
     }
 
@@ -736,7 +716,7 @@ mod tests {
         c.active_tab = 0;
         let before = c.view_cols(0);
         // Celda vacía (línea 2, columna 2): la nueva va ahí.
-        assert!(c.add_input_at(k(0x30), 1, 8));
+        assert!(c.add_input_at(k(0x30), 8, 4));
         let (keys, lines) = c.view(0);
         assert_eq!(lines, vec![2, 3]);
         assert_eq!(keys[3], k(0x30));
@@ -746,50 +726,88 @@ mod tests {
         assert!(c.add_input_at(k(0x31), 0, 0));
         assert_eq!(c.view_cols(0), vec![0, 4, 0, 8, 16, 20]);
         // Línea nueva al final, en la columna elegida.
-        assert!(c.add_input_at(k(0x32), 2, 12));
+        assert!(c.add_input_at(k(0x32), 12, 8));
         assert_eq!(c.view(0).1, vec![2, 4, 1]);
         assert_eq!(*c.view_cols(0).last().unwrap(), 12);
         // A media casilla de otra (pisaría a la de la columna 2): se añade al final.
-        assert!(c.add_input_at(k(0x33), 1, 6));
+        assert!(c.add_input_at(k(0x33), 6, 4));
         assert_eq!(c.view(0).1, vec![2, 4, 2]);
         // Repetida en otra pestaña: no se añade.
-        assert!(!c.add_input_at(KeyId::mouse_button(1).unwrap(), 0, 20));
+        assert!(!c.add_input_at(KeyId::mouse_button(1).unwrap(), 20, 0));
     }
 
     #[test]
     fn stretched_entries_keep_their_size_and_never_overlap() {
+        use layout::Side;
         let mut c = with_gap(); // [Z X] [C · · · V]
         c.active_tab = 0;
-        let z = k(0x2C);
-        let wide = Span { w: 6, h: 4 };
-        // Z no puede ensancharse sobre X (empieza en 4)…
-        assert!(!c.set_span(0, z, wide));
-        // …pero X sí, y luego también hacia abajo sobre el hueco (C está en 0).
         let x = k(0x2D);
-        assert!(c.set_span(0, x, wide));
-        assert_eq!(c.span_of(x), wide);
-        assert!(c.set_span(0, x, Span { w: 6, h: 8 }));
-        assert!(!c.set_span(0, x, Span { w: 6, h: 8 }), "sin cambios");
+        // X se ensancha hacia el hueco y luego también hacia abajo (C está en 0).
+        assert!(stretch(&mut c, x, Side::Right, 2));
+        assert_eq!(c.span_of(x), Span::new(6, 4));
+        assert!(stretch(&mut c, x, Side::Bottom, 4));
+        assert_eq!(c.span_of(x), Span::new(6, 8));
+        assert_eq!(c.view_cols(0), vec![0, 4, 0, 16], "nadie más se mueve");
         // Al quitar la línea de abajo, X conserva el alto (no hay nadie debajo).
         assert!(c.remove_key(k(0x2E)) && c.remove_key(k(0x2F)));
         assert_eq!(c.view(0).1, vec![2]);
-        assert_eq!(c.span_of(x), Span { w: 6, h: 8 });
+        assert_eq!(c.span_of(x), Span::new(6, 8));
         // Al lado de X, en la línea de abajo, sí se puede añadir; justo debajo de X no (va al
         // final de la última línea, como «Añadir»).
-        assert!(c.add_input_at(k(0x31), 1, 12));
-        assert!(c.add_input_at(k(0x32), 1, 4));
+        assert!(c.add_input_at(k(0x31), 12, 4));
+        assert!(c.add_input_at(k(0x32), 4, 4));
         let (keys, lines) = c.view(0);
         assert_eq!(lines, vec![2, 2]);
         assert_eq!(keys[3], k(0x32));
         assert_eq!(c.view_cols(0), vec![0, 4, 12, 16]);
-        assert!(crate::layout::is_valid(
-            &lines,
-            &c.view_cols(0),
-            &c.view_spans(0)
-        ));
         // Volver al tamaño normal lo quita de la lista.
-        assert!(c.set_span(0, x, Span::default()));
+        assert!(stretch(&mut c, x, Side::Right, -2));
+        assert!(stretch(&mut c, x, Side::Bottom, -4));
         assert!(c.spans.iter().all(|&(k, _)| k != x));
+    }
+
+    #[test]
+    fn removing_an_entry_leaves_the_others_where_they_are() {
+        use layout::Side;
+        let mut c = sample();
+        c.active_tab = 0; // [Z X] [C V]
+        let (z, x, cc, v) = (k(0x2C), k(0x2D), k(0x2E), k(0x2F));
+        // V sube un cuarto por arriba: X, que estorba, pasa a la columna siguiente.
+        assert!(stretch(&mut c, v, Side::Top, -1));
+        let at = |c: &Config, key: KeyId| {
+            let (keys, places) = c.view_places(0);
+            let p = places[keys.iter().position(|&k| k == key).unwrap()];
+            (p.x, p.y, p.w, p.h)
+        };
+        assert_eq!(at(&c, v), (4, 3, 4, 5));
+        assert_eq!(at(&c, x), (8, 0, 4, 4));
+        // Quitar C o X no mueve a V, aunque su fila se quede sin entradas que empiecen en ella.
+        assert!(c.remove_key(cc));
+        assert_eq!((at(&c, z), at(&c, v)), ((0, 0, 4, 4), (4, 3, 4, 5)));
+        assert!(c.remove_key(x));
+        assert_eq!(at(&c, v), (4, 3, 4, 5));
+        // Y todo sobrevive a normalizar (lo que ocurre al cargar un perfil).
+        c.normalize();
+        assert_eq!(at(&c, v), (4, 3, 4, 5));
+        // Al quitar también Z, la cuadrícula empieza en V.
+        assert!(c.remove_key(z));
+        assert_eq!(at(&c, v), (0, 0, 4, 5));
+    }
+
+    #[test]
+    fn removing_a_tab_keeps_the_arrangement_of_its_entries() {
+        use layout::Side;
+        let mut c = sample();
+        let (keys, _) = c.view(2); // A S D
+        assert!(stretch(&mut c, keys[2], Side::Bottom, 2));
+        assert!(c.remove_tab(2, RemoveTab::MoveTo(0)));
+        let (all, places) = c.view_places(0);
+        assert_eq!(all.len(), 7);
+        for (i, key) in keys.iter().enumerate() {
+            let p = places[all.iter().position(|k| k == key).unwrap()];
+            assert_eq!((p.x, p.y), (4 * i as i32, 8), "debajo de las dos filas");
+            assert_eq!(p.h, if i == 2 { 6 } else { 4 });
+        }
     }
 
     #[test]

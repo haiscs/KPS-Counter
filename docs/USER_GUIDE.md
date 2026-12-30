@@ -71,7 +71,7 @@ This guide explains how to use it. For how it works inside, see
 |---|---|
 | **Profile: …** · *Change profile…* · *Rename profile…* · *Open another instance* | Saves the current profile and goes back to the selector; renames the profile (its images are renamed too; the file keeps its name); opens another instance with its own selector. |
 | *Hide* / *Show* | Same as the global shortcut. |
-| **Entries** | *Add key…* (press the key; Esc cancels), *Add mouse button* (MB1–MB5), *Add mouse wheel* (up, down, left, right); for each entry (`KEY: Z`, `MOUSE: MB4`…): *Change key…*, *Move to tab*, *Remove*; *Reset entries (Z, X)*. |
+| **Entries** | *Add key…* (press the key; Esc cancels), *Add mouse button* (MB1–MB5), *Add mouse wheel* (up, down, left, right), *Overall settings…*: a window with the full list of entries (`KEY: Z`, `MOUSE: MB4`…) to add, *Change key…*, move to another tab, *Remove* or *Reset entries (Z, X)…*. It's also in *Open Settings… › This profile*. |
 | **Tabs** | *New tab…*, open, *Rename…*, *Move left / right*, *Delete…*. |
 | **Layout** | *Arrange by dragging*, *Full spacing* / *1/2 spacing* / *1/4 spacing*, *Rows* / *Columns*, *All on one line*, *One per line*. |
 | **Statistics** | Summary of the historical memory; *History and charts…* (see [History and charts](#history-and-charts)); *Reset session* (keeps the history); *Clear historical memory…* (with confirmation and a backup copy). |
@@ -85,7 +85,7 @@ This guide explains how to use it. For how it works inside, see
 
 | Page | Contents |
 |---|---|
-| **This profile** (saved in the profile) | Window: compact, borderless, always on top, transparent background, ignore mouse clicks, opacity. Statistics: independent per tab or shared; record and total (default) or this session only; decimals (1, 2 or 3) with the measured rates. Autosave (only when closing and changing / at a fixed interval / after every press) and its interval. Hide/show shortcut (*Change…*, then press the new shortcut). *Reset this profile's preferences…* (keeps the statistics). |
+| **This profile** (saved in the profile) | Window: compact, borderless, always on top, transparent background, ignore mouse clicks, opacity. Statistics: independent per tab or shared; record and total (default) or this session only; decimals (1, 2 or 3) with the measured rates. Autosave (only when closing and changing / at a fixed interval / after every press) and its interval. Hide/show shortcut (*Change…*, then press the new shortcut). Number of entries and *Overall settings…* (the entries window). *Reset this profile's preferences…* (keeps the statistics). |
 | **Features** (saved in the profile) | Tapping test: BPM factor (with the 1/2 … 1/8 snaps), BPM decimals, consistency in ms, UR or both. On the overlay: live graph and its length (10–30 s), hold time, hand balance and *Hand of each key…*. Heatmap: per-key numbers, big number, transition speed (7–15 fps) and *Colors and levels…*. |
 | **Extras** (saved in the profile) | Record alert (flash, sound, *Sound file…*, *Play*). Shortcut to reset the session (*Change…*, *Remove*). Program for the automatic profile switch. Background image and per-key images. |
 | **Colors** (saved in the profile) | Background, text and accent, each in RGB (0–255) and HEX (`#RRGGBB` or `#RGB`); typing in one updates the other and the window at once. *Default* restores each color. *Theme* + *Apply theme* sets the three colors and the heatmap colors at once (Default, Midnight, Forest, Sunset, Monochrome, Light); everything stays editable. |
@@ -177,8 +177,8 @@ second, with a transparent background if *Transparent background* is on.
 
 - It only listens on `127.0.0.1` (not reachable from other computers), only answers `GET`, and
   rejects requests whose `Host` isn't local.
-- The image is updated when the overlay is drawn: while the window is hidden, OBS keeps the last
-  image.
+- It keeps updating while the window is hidden or minimized (since 2.1.1), including decimals,
+  graph, heatmap, GIFs and videos.
 
 ### History and charts
 
@@ -240,33 +240,40 @@ Menu › *Layout* › *Arrange by dragging*. The entries get a dotted outline an
 "Arranging: drag, or stretch by an edge · Esc: finish".
 
 - **Grid with fixed positions**: each entry keeps its row and its **column**. Gaps are kept and
-  nothing is packed to the left: Num 1 can sit in column 5 even if column 4 is empty. The grid is
-  as wide as the last column used.
+  nothing is packed to the left: Num 1 can sit in column 5 even if column 4 is empty. The grid goes
+  from the first column used to the last one.
 - **Spacing** (*Layout* menu): *Full spacing* (default) moves and stretches entries one whole
   cell at a time; *1/2 spacing* and *1/4 spacing* let you place them half or a quarter of a cell
   apart, for example to shift a row half a key like on a real keyboard. Changing the spacing
   moves nothing: entries stay exactly where they are.
-- **Stretch** an entry by dragging its **right edge** (width) or **bottom edge** (height); the
-  cursor changes to ↔ or ↕ over the edge. It grows or shrinks in steps of the chosen spacing
-  (1, 1½, 1¾ cells…), from 1 cell up to 8 cells wide and 4 lines tall, and it stops at the next
-  entry instead of covering it. Letters keep the same size as in a normal cell. Like a drag, the
-  new size applies when you release and **Esc** cancels it. In *Columns* orientation the edges
-  swap: the bottom edge stretches along the line and the right edge across lines.
-- **Drag** an entry (after a few pixels of movement; a click moves nothing). Its cell becomes
-  empty, a copy follows the cursor and an **outline** marks where it would land (with its size):
-  - an **empty** place → the entry goes there, snapped to the chosen spacing (if it would
-    overlap another entry, the outline disappears and dropping changes nothing);
+- **Stretch** an entry by dragging any of its **four edges**: left or right (width), top or
+  bottom (height); the cursor changes to ↔ or ↕ over the edge. The opposite edge stays put. It
+  grows or shrinks in steps of the chosen spacing (1, 1½, 1¾ cells…), from 1 cell up to 8 wide
+  and 4 tall, and the new size is shown on it (`1¾ × 1`). Letters keep the same size as in a
+  normal cell.
+- **Drag** an entry in any direction (after a few pixels of movement; a click moves nothing). Its
+  cell becomes empty, a copy follows the cursor and an **outline** marks where it would land (with
+  its size):
+  - an **empty** place → the entry goes there, snapped to the chosen spacing both ways: with *1/2*
+    or *1/4 spacing* it can also sit half or a quarter of a cell higher or lower than its row;
   - an **occupied** cell → the two entries **swap**;
-  - just **right of the last column** (a vertical bar) → a new column;
+  - **left of the first column or right of the last one** (up to one cell away) → the grid grows
+    on that side;
   - near the top or bottom edge of a row (left or right edge of a column), a bar from side to
-    side → a **new line**, in the same column;
+    side → a **new line**, in the same column; also above the first row and below the last one;
   - over the header of another tab → the entry moves to that tab.
-
+- **An entry in the way** moves to the **next row**, to the closest free place (or to the **next
+  column** when you stretch up or down). If there's no room in any of them, a new one is created
+  at the end. While you drag you see where it would go; if you go back, it returns to its place.
   No other entry moves.
-- **Drop** it to apply the change. Only then does the layout change, and it is saved once.
-  Dropping outside the entry area, pressing **Esc**, **right-clicking**, hiding the window or
+- **The window and the size of the cells don't change until you release**. A row or column that
+  doesn't exist yet is shown as a bar at that edge.
+- **Release** to apply the change. Only then does the layout change, and it is saved once.
+  Dropping far from the entry area, pressing **Esc**, **right-clicking**, hiding the window or
   switching to another window **cancels** the drag without changing anything.
-- Lines left empty disappear. There's no limit on lines; the grid adapts to the window size. If
+- Lines left empty disappear, and so does the empty space at any side of the grid: if you stretch
+  an entry past the first column and then shrink it back, the columns that were added go away.
+  Gaps between entries are kept. The grid adapts to the window size. If
   a layout leaves the cells below a readable size, the window grows just enough when you drop
   (without leaving the screen).
 - **Right-click** an entry: *Start a new line here* (keeps its column), *Change key…*, *Move to
@@ -287,7 +294,7 @@ Menu › *Layout* › *Arrange by dragging*. The entries get a dotted outline an
 - Each entry belongs to **only one tab** of the instance: it can't be added twice (you're told
   which tab it's in). *Entries › Add key to "tab"…* adds to the visible tab.
 - **Moving entries between tabs**: drag the cell onto another tab's header (*Arrange* mode) or
-  use *Move to tab*. The entry is moved (not copied) with all its presses. In the same mode,
+  pick another *Tab* in *Entries › Overall settings…*. The entry is moved (not copied) with all its presses. In the same mode,
   dragging a header reorders the tabs.
 - **Deleting a tab that has entries** asks what to do: *Yes* moves them to another tab, *No*
   stops monitoring them (their counts stay in the profile's memory and come back if they are
@@ -418,7 +425,7 @@ KPS(t) = (n − 1) + head + tail
   stay exact whole counts.
 - It's recalculated at 1000 Hz with a high-resolution timer
   (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`, no busy-waiting) and only repainted when the figure
-  changes. It stops while the window is hidden. The submenu shows the **measured** rates:
+  changes. It stops while the window is hidden, unless the OBS output is on. The submenu shows the **measured** rates:
   calculations per second, frames drawn per second and the monitor's refresh rate.
 
 ### Language
@@ -508,7 +515,8 @@ text in each language; adding a language = one more column and a variant in `Lan
 - `tab`, `line` and `position` fix the layout: `line` is the line within its tab and `position`
   where the entry starts within its line, in **quarters of a cell** (0, 4, 8… are whole cells;
   2 is half a cell; gaps are kept). `width` and `height` are its size in quarters (only written
-  when it is stretched; 4 × 4 is one cell; up to 32 × 16). A position that would overlap another
+  when it is stretched; 4 × 4 is one cell; up to 32 × 16) and `offset` how many quarters it starts
+  below its line (only written when it isn't 0). A position that would overlap another
   entry or is beyond 64 cells is moved to the first free place of its row, with a notice when
   opening. `layout.orientation` is `rows` (lines = rows) or `columns` (lines = columns);
   `layout.spacing` is `full`, `half` or `quarter`.
@@ -609,15 +617,12 @@ autosave).
 - At most 32 monitored entries per instance (across all tabs) and 32 tabs. **Adding or
   removing** entries resets the instantaneous KPS (1 s window); rearranging them doesn't. The
   totals are always kept.
-- The zone for creating a new column while dragging (just right of the last one) is narrow.
-  There's no column-count option: the width is the last column used.
 - If the process is killed, at most the presses of the last 30 s are lost (with the default
   autosave; with *After every press*, at most those waiting for the write in progress).
 - **MP4** needs Windows' Media Foundation (included in normal editions; *N* editions need the
   *Media Feature Pack*). Videos play without sound.
 - `.ogg` sounds must be Ogg **Vorbis**; other codecs inside `.ogg` (e.g. Opus) only work if
   Windows has a decoder for them. A `.wav` always works.
-- The OBS output only updates while the overlay is visible.
 - The automatic profile switch looks at the program in the foreground once per second, so it
   takes 1–2 s to switch.
 

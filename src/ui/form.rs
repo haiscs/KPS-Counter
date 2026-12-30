@@ -1,7 +1,7 @@
 //! Formulario modal genérico: una lista a la izquierda y controles a la derecha.
 //!
-//! Lo usan los diálogos de la 2.0.0 que editan una lista (mano de cada tecla, imagen de cada
-//! tecla, niveles del mapa de calor). Mismo patrón que el resto de diálogos: ventana modal con
+//! Lo usan los diálogos que editan una lista (entradas, mano de cada tecla, imagen de cada tecla,
+//! niveles del mapa de calor). Mismo patrón que el resto de diálogos: ventana modal con
 //! controles nativos y bucle propio con `IsDialogMessageW` (Esc o «Cerrar» la cierran). Los cambios
 //! se aplican al momento desde el manejador.
 
@@ -9,6 +9,7 @@ use crate::win::{wide, APP_NAME};
 use std::cell::RefCell;
 use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
+use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{GetLastError, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     CreateFontW, CreateSolidBrush, DeleteObject, InvalidateRect, CLEARTYPE_QUALITY,
@@ -17,7 +18,7 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 const CLASS_NAME: &str = "KPSCounterForm";
@@ -57,7 +58,22 @@ pub enum Event {
     Change(usize),
     /// Elemento elegido en una lista desplegable (id, índice).
     Pick(usize, usize),
+    /// Terminó la asignación de una tecla pedida con [`Ctx::capture_keyboard`] (aviso, si lo hay).
+    Bound(Option<String>),
 }
+
+/// Qué hace el formulario con el teclado.
+#[derive(Clone, Copy)]
+enum Keyboard {
+    Normal,
+    /// Se está asignando una tecla: Intro, Espacio o Esc no deben pulsar botones ni cerrar.
+    Captured,
+    /// Ya asignada (desde ese instante): se ignora hasta que se suelte la tecla.
+    Releasing(Instant),
+}
+
+/// Margen tras asignar una tecla: una pulsación nueva posterior ya es para el formulario.
+const RELEASE_MARGIN: Duration = Duration::from_millis(300);
 
 /// Descripción de un control: tipo, texto, posición (x, y, ancho, alto a 96 ppp) e id (>= 1000).
 pub struct Spec {
@@ -83,6 +99,7 @@ struct State {
     brushes: Vec<(usize, HBRUSH)>,
     syncing: bool,
     done: bool,
+    keyboard: Keyboard,
 }
 
 /// Manejador de los eventos del formulario.
@@ -181,6 +198,22 @@ impl Ctx {
         });
     }
 
+    pub fn combo_selected(&self, id: usize) -> Option<usize> {
+        // SAFETY: lista desplegable propia.
+        usize::try_from(unsafe { SendMessageW(self.control(id), CB_GETCURSEL, 0, 0) }).ok()
+    }
+
+    /// El teclado deja de actuar sobre el formulario hasta que llegue [`Event::Bound`].
+    pub fn capture_keyboard(&mut self) {
+        // SAFETY: foco a la lista propia (el botón pulsado puede quedar desactivado).
+        unsafe { SetFocus(self.list) };
+        set_keyboard(Keyboard::Captured);
+    }
+
+    pub fn release_keyboard(&mut self) {
+        set_keyboard(Keyboard::Normal);
+    }
+
     /// Color de una muestra.
     pub fn set_color(&mut self, id: usize, rgb: u32) {
         let h = self.control(id);
@@ -248,6 +281,61 @@ fn emit(event: Event) {
     }
 }
 
+fn set_keyboard(keyboard: Keyboard) {
+    STATE.with(|st| {
+        if let Some(s) = st.borrow_mut().as_mut() {
+            s.keyboard = keyboard;
+        }
+    });
+}
+
+/// `true` si un formulario abierto espera la tecla que se está asignando (si no, la asignación se
+/// inició en la ventana principal).
+pub fn is_binding() -> bool {
+    STATE.with(|st| {
+        st.borrow()
+            .as_ref()
+            .is_some_and(|s| matches!(s.keyboard, Keyboard::Captured))
+    })
+}
+
+/// Avisa al formulario de que terminó la asignación (ver [`is_binding`]).
+pub fn bound(notice: Option<String>) {
+    set_keyboard(Keyboard::Releasing(Instant::now()));
+    emit(Event::Bound(notice));
+}
+
+/// Nuevo estado del teclado y si el mensaje se descarta. `fresh`: primera pulsación (no la
+/// repetición automática de una tecla mantenida).
+fn filter_key(state: Keyboard, down: bool, up: bool, fresh: bool) -> (Keyboard, bool) {
+    match state {
+        Keyboard::Normal => (state, false),
+        Keyboard::Captured => (state, true),
+        Keyboard::Releasing(_) if up => (Keyboard::Normal, true),
+        Keyboard::Releasing(since) if down && fresh && since.elapsed() > RELEASE_MARGIN => {
+            (Keyboard::Normal, false)
+        }
+        Keyboard::Releasing(_) => (state, true),
+    }
+}
+
+/// `true` si el mensaje de teclado no debe llegar a los controles.
+fn swallow_key(msg: &MSG) -> bool {
+    if !(WM_KEYFIRST..=WM_KEYLAST).contains(&msg.message) {
+        return false;
+    }
+    let down = matches!(msg.message, WM_KEYDOWN | WM_SYSKEYDOWN);
+    let up = matches!(msg.message, WM_KEYUP | WM_SYSKEYUP);
+    let fresh = msg.lParam & (1 << 30) == 0;
+    STATE.with(|st| {
+        st.borrow_mut().as_mut().is_some_and(|s| {
+            let (next, swallow) = filter_key(s.keyboard, down, up, fresh);
+            s.keyboard = next;
+            swallow
+        })
+    })
+}
+
 /// Muestra el formulario (modal respecto a `owner`). `size` a 96 ppp; la lista ocupa
 /// `list_rect`. El botón «Cerrar» se añade abajo a la derecha.
 pub fn run(
@@ -304,13 +392,14 @@ pub fn run(
                 bottom: GetSystemMetrics(SM_CYSCREEN) / 2,
             };
         }
+        let (x, y) = super::place_centered((r.left + r.right) / 2, (r.top + r.bottom) / 2, w, h);
         let hwnd = CreateWindowExW(
             WS_EX_DLGMODALFRAME,
             class.as_ptr(),
             title.as_ptr(),
             style,
-            ((r.left + r.right) / 2 - w / 2).max(0),
-            ((r.top + r.bottom) / 2 - h / 2).max(0),
+            x,
+            y,
             w,
             h,
             owner,
@@ -421,6 +510,7 @@ pub fn run(
                 brushes: Vec::new(),
                 syncing: false,
                 done: false,
+                keyboard: Keyboard::Normal,
             })
         });
         HANDLER.with(|h| *h.borrow_mut() = Some(Box::new(handler)));
@@ -439,6 +529,9 @@ pub fn run(
             }
             if r == -1 {
                 break;
+            }
+            if swallow_key(&msg) {
+                continue;
             }
             if IsDialogMessageW(hwnd, &msg) == 0 {
                 TranslateMessage(&msg);
@@ -527,5 +620,31 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             0
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_assigned_key_never_reaches_the_form() {
+        let step = |s, down, up, fresh| filter_key(s, down, up, fresh);
+        assert!(!step(Keyboard::Normal, true, false, true).1);
+        // Mientras se espera la tecla, nada llega a los botones.
+        assert!(step(Keyboard::Captured, true, false, true).1);
+        assert!(step(Keyboard::Captured, false, true, false).1);
+        // Asignada: la pulsación, sus repeticiones y el soltarla se descartan; después, normal.
+        let now = Keyboard::Releasing(Instant::now());
+        assert!(step(now, true, false, true).1);
+        assert!(step(now, true, false, false).1);
+        let (next, swallowed) = step(now, false, true, false);
+        assert!(swallowed && matches!(next, Keyboard::Normal));
+        // Si ya se había soltado, la siguiente pulsación es para el formulario.
+        if let Some(old) = Instant::now().checked_sub(RELEASE_MARGIN * 2) {
+            let old = Keyboard::Releasing(old);
+            assert!(!step(old, true, false, true).1);
+            assert!(step(old, true, false, false).1, "sigue mantenida");
+        }
     }
 }

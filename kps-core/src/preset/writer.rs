@@ -60,7 +60,8 @@ pub fn to_json(preset: &Preset, saved_at: i64) -> String {
         for (line, items) in block.iter().enumerate() {
             for (index, &key) in items.iter().enumerate() {
                 // «position» es la posición de la entrada en cuartos de casilla (con huecos);
-                // «width» y «height» solo se escriben si está estirada.
+                // «width» y «height» solo se escriben si está estirada, y «offset» si empieza por
+                // debajo del inicio de su línea.
                 let position = c.column_of(key).unwrap_or(index * crate::layout::UNIT);
                 let mut entry = json!({
                     "id": key.id_string(),
@@ -71,9 +72,12 @@ pub fn to_json(preset: &Preset, saved_at: i64) -> String {
                     "position": position,
                 });
                 let span = c.span_of(key);
-                if !span.is_default() {
+                if (span.w, span.h) != (crate::layout::UNIT as u8, crate::layout::UNIT as u8) {
                     entry["width"] = json!(span.w);
                     entry["height"] = json!(span.h);
+                }
+                if span.drop > 0 {
+                    entry["offset"] = json!(span.drop);
                 }
                 inputs.push(entry);
             }

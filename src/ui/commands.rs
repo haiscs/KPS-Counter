@@ -99,6 +99,7 @@ pub(super) fn dispatch(hwnd: HWND, cmd: u32) {
         CMD_BG_COLOR | CMD_TEXT_COLOR | CMD_ACCENT_COLOR => pick_color(hwnd, cmd),
         CMD_SWITCH_PRESET => switch_preset(hwnd),
         CMD_OPEN_SETTINGS => settings::open(hwnd),
+        CMD_ENTRIES_WINDOW => entries::open(hwnd),
         CMD_HISTORY_WINDOW => history::open(hwnd),
         CMD_RENAME_PRESET => {
             let Some((current, dir)) =
@@ -433,15 +434,8 @@ impl App {
                 ],
             ),
         };
-        let all_descriptions: Vec<String> = self
-            .config
-            .keys
-            .iter()
-            .map(|&k| win::input_description(k))
-            .collect();
         menu::build(&MenuState {
             config: &self.config,
-            labels: &all_descriptions,
             edit: self.edit,
             mouse_info: &mouse_info,
             visible: self.is_visible(),
@@ -491,7 +485,8 @@ impl App {
         }
         self.cancel_drag();
         self.binding = Some(target);
-        if !self.is_visible() {
+        // El aviso «Pulsa una tecla» se ve en el overlay o en la ventana que lo pidió.
+        if !self.is_visible() && !form::is_binding() {
             self.set_visible(true);
         }
         invalidate(self.hwnd);
@@ -508,7 +503,7 @@ impl App {
         let label = win::key_label(r.key);
         match target {
             BindTarget::AddKey => self.add_input(r.key, &label),
-            BindTarget::AddKeyAt(line, col) => self.add_input_at(r.key, &label, line, col),
+            BindTarget::AddKeyAt(x, y) => self.add_input_at(r.key, &label, x, y),
             BindTarget::ReplaceKey(i) => {
                 if i >= self.config.keys.len() {
                     return None;
@@ -584,20 +579,20 @@ impl App {
         self.keys_changed()
     }
 
-    /// Añade una entrada en la celda elegida (línea, columna) de la pestaña visible; si entre
+    /// Añade una entrada en el hueco elegido (en cuartos) de la pestaña visible; si entre
     /// tanto se ocupó, al final. Ninguna otra entrada cambia de sitio.
     pub(super) fn add_input_at(
         &mut self,
         key: KeyId,
         label: &str,
-        line: usize,
-        col: usize,
+        x: i32,
+        y: i32,
     ) -> Option<String> {
         if let Some(t) = self.config.tab_of(key) {
             let tab = self.config.tabs[t].name.clone();
             return Some(trf(T::AlreadyInTab, &[&label, &tab]));
         }
-        if !self.config.add_input_at(key, line, col) {
+        if !self.config.add_input_at(key, x, y) {
             return Some(trf(T::MaxEntries, &[&MAX_KEYS]));
         }
         self.keys_changed()
@@ -708,15 +703,19 @@ impl App {
             // Las opciones de distribución afectan a la pestaña visible.
             CMD_LAYOUT_ONE_LINE | CMD_LAYOUT_ONE_PER_LINE => {
                 let t = cfg.active_tab;
-                let (keys, _) = cfg.view(t);
-                let lines = if cmd == CMD_LAYOUT_ONE_LINE {
-                    vec![keys.len()]
-                } else {
-                    vec![1; keys.len()]
-                };
+                let (keys, mut places) = cfg.view_places(t);
                 // Órdenes explícitas de redistribuir: las entradas quedan seguidas, sin huecos.
-                let spans: Vec<layout::Span> = keys.iter().map(|&k| cfg.span_of(k)).collect();
-                cfg.set_view(t, &keys, &lines, &layout::sequential_cols(&lines, &spans));
+                let mut next = 0;
+                for p in &mut places {
+                    if cmd == CMD_LAYOUT_ONE_LINE {
+                        (p.x, p.y) = (next, 0);
+                        next += p.w;
+                    } else {
+                        (p.x, p.y) = (0, next);
+                        next += p.h;
+                    }
+                }
+                cfg.set_view(t, &keys, &places);
                 return self.layout_changed();
             }
             c if (CMD_CELL_NEW_LINE_BASE..CMD_CELL_NEW_LINE_BASE + MAX_KEYS as u32)
@@ -726,21 +725,14 @@ impl App {
                 let t = cfg.active_tab;
                 let from = ((c - CMD_CELL_NEW_LINE_BASE) as usize)
                     .checked_sub(cfg.tab_key_range(t).start)?;
-                let (view_keys, view_lines) = cfg.view(t);
-                let view_cols = cfg.view_cols(t);
-                let view_spans = cfg.view_spans(t);
-                let (line, _) = layout::position(&view_lines, from)?;
+                let (keys, places) = cfg.view_places(t);
                 // La entrada baja a una línea nueva conservando su columna.
-                let col = *view_cols.get(from)?;
-                let (keys, lines, cols) = layout::apply(
-                    &view_keys,
-                    &view_lines,
-                    &view_cols,
-                    &view_spans,
-                    from,
-                    Target::NewLine { at: line + 1, col },
-                )?;
-                cfg.set_view(t, &keys, &lines, &cols);
+                let p = places.get(from)?;
+                let target = Target::NewLine {
+                    at: p.y + layout::UNIT as i32,
+                    x: p.x,
+                };
+                cfg.set_view(t, &keys, &layout::move_to(&places, from, target)?);
                 return self.keys_changed();
             }
             CMD_STATS_INDEPENDENT | CMD_STATS_SHARED => {
@@ -795,8 +787,8 @@ impl App {
             }
             CMD_ADD_KEY => return self.begin_bind(BindTarget::AddKey),
             CMD_ADD_HERE => {
-                let (line, col) = self.menu_cell.take()?;
-                return self.begin_bind(BindTarget::AddKeyAt(line, col));
+                let (x, y) = self.menu_cell.take()?;
+                return self.begin_bind(BindTarget::AddKeyAt(x, y));
             }
             CMD_HOTKEY => return self.begin_bind(BindTarget::Hotkey),
             CMD_RESET_HOTKEY_BIND => return self.begin_bind(BindTarget::ResetHotkey),

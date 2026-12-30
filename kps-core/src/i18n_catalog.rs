@@ -178,11 +178,10 @@ catalog! {
     MenuAddKeyToTab => "Add key to “{0}”…", "Añadir tecla a «{0}»…";
     MenuAddMouseButton => "Add mouse button", "Añadir botón del ratón";
     MenuAddWheel => "Add mouse wheel", "Añadir rueda del ratón";
-    MenuTabHeader => "— {0} —", "— {0} —";
     MenuChangeKey => "Change key…", "Cambiar tecla…";
     MenuMoveToTab => "Move to tab", "Mover a pestaña";
     MenuRemove => "Remove", "Quitar";
-    MenuResetKeys => "Reset entries (Z, X)", "Restablecer entradas (Z, X)";
+    MenuOverallSettings => "Overall settings…", "Ajustes generales…";
     MenuEntries => "Entries", "Entradas";
     MenuTabs => "Tabs", "Pestañas";
     MenuTabNew => "New tab…", "Nueva pestaña…";
@@ -260,6 +259,16 @@ catalog! {
     MenuResetConfig => "Reset preferences", "Restablecer preferencias";
     MenuExit => "Exit", "Salir";
     MenuOpenSettings => "Open Settings…", "Abrir configuración…";
+
+    // ---- Ventana de entradas («Overall settings») -------------------------------------------
+    EntTitle => "Entries: overall settings", "Entradas: ajustes generales";
+    EntAdd => "Add", "Añadir";
+    EntAddMouse => "Add mouse input", "Añadir entrada del ratón";
+    EntSelected => "Selected entry", "Entrada seleccionada";
+    EntTab => "Tab:", "Pestaña:";
+    EntCount => "Entries: {0} of {1}", "Entradas: {0} de {1}";
+    EntReset => "Reset entries (Z, X)…", "Restablecer entradas (Z, X)…";
+    EntResetConfirm => "Remove every entry and go back to Z and X in a single tab? The counts of each key stay in the profile’s memory.", "¿Quitar todas las entradas y volver a Z y X en una sola pestaña? Los conteos de cada tecla se conservan en la memoria del perfil.";
 
     // ---- Ventana «Open Settings» -----------------------------------------------------------
     SetTitle => "Settings", "Configuración";

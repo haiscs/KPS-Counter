@@ -42,6 +42,12 @@ pub(super) unsafe extern "system" fn wndproc(
             invalidate(hwnd);
             0
         }
+        WM_TIMER if wparam == TIMER_OFFSCREEN => {
+            KillTimer(hwnd, TIMER_OFFSCREEN);
+            OFFSCREEN_PENDING.store(false, Ordering::Release);
+            with_app(|app| app.paint_offscreen());
+            0
+        }
         WM_TIMER if wparam == features::TIMER_FEATURES => {
             with_app(|app| app.fx_tick());
             0
@@ -103,8 +109,8 @@ pub(super) unsafe extern "system" fn wndproc(
                 let (x, y) = client_cursor(app.hwnd);
                 let edge = app.resize.as_ref().map(|r| r.edge);
                 match edge.or_else(|| app.resize_edge_at(x, y).map(|(_, e)| e)) {
-                    Some(Edge::Right) => IDC_SIZEWE,
-                    Some(Edge::Bottom) => IDC_SIZENS,
+                    Some(e) if e.is_horizontal() => IDC_SIZEWE,
+                    Some(_) => IDC_SIZENS,
                     None if app.cell_at(x, y).is_some() => IDC_SIZEALL,
                     None => IDC_ARROW,
                 }
@@ -143,7 +149,7 @@ pub(super) unsafe extern "system" fn wndproc(
             if let Some(Some(edge)) = with_app(|app| app.update_resize(x, y)) {
                 SetCursor(LoadCursorW(
                     null_mut(),
-                    if edge == Edge::Right {
+                    if edge.is_horizontal() {
                         IDC_SIZEWE
                     } else {
                         IDC_SIZENS
@@ -258,7 +264,11 @@ pub(super) unsafe extern "system" fn wndproc(
         }
         WM_APP_BIND => {
             let notice = with_app(|app| app.finish_bind(decode_bind(wparam, lparam))).flatten();
-            notify(hwnd, notice);
+            if form::is_binding() {
+                form::bound(notice); // pedida desde la ventana de entradas
+            } else {
+                notify(hwnd, notice);
+            }
             0
         }
         WM_HOTKEY if wparam == features::RESET_HOTKEY_ID as usize => {

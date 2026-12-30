@@ -107,7 +107,7 @@ impl Hands {
                 left += n;
             }
         }
-        (all > 0).then(|| left as f64 * 100.0 / all as f64)
+        (all > 0).then_some(left as f64 * 100.0 / all as f64)
     }
 }
 

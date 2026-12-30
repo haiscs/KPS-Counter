@@ -17,6 +17,8 @@ pub const CMD_TOGGLE_VISIBLE: u32 = 100;
 pub const CMD_ADD_KEY: u32 = 101;
 pub const CMD_RESET_KEYS: u32 = 102;
 pub const CMD_CANCEL_BIND: u32 = 103;
+/// Ventana con todas las entradas.
+pub const CMD_ENTRIES_WINDOW: u32 = 104;
 pub const CMD_COMPACT: u32 = 110;
 pub const CMD_BORDERLESS: u32 = 111;
 pub const CMD_TOPMOST: u32 = 112;
@@ -145,9 +147,6 @@ impl Drop for PopupMenu {
 
 pub struct MenuState<'a> {
     pub config: &'a Config,
-    /// Descripción de cada entrada de la instancia («KEY: Z», «MOUSE: MB4 (side 1)»), en el orden
-    /// de `config.keys`.
-    pub labels: &'a [String],
     pub edit: bool,
     /// Información sobre los ratones conectados (botones declarados).
     pub mouse_info: &'a str,
@@ -211,7 +210,8 @@ pub fn build(s: &MenuState) -> PopupMenu {
     }
     menu.separator();
 
-    // --- Entradas (de todas las pestañas, agrupadas por pestaña) ---
+    // --- Entradas: solo añadir. La lista completa está en su propia ventana (`entries`): con
+    // muchas teclas el menú no cabía en la pantalla. ---
     let keys = PopupMenu::new();
     let can_bind = s.capture_ok && !s.binding;
     let room = cfg.keys.len() < MAX_KEYS;
@@ -252,38 +252,12 @@ pub fn build(s: &MenuState) -> PopupMenu {
         );
     }
     keys.submenu(tr(T::MenuAddWheel), wheel);
-    for (t, tab) in cfg.tabs.iter().enumerate() {
-        let range = cfg.tab_key_range(t);
-        if cfg.tabs.len() >= 2 {
-            keys.separator();
-            keys.item(0, &trf(T::MenuTabHeader, &[&tab.name]), false, false);
-        } else if !range.is_empty() {
-            keys.separator();
-        }
-        for flat in range {
-            let label = s.labels.get(flat).map_or("", String::as_str);
-            let sub = PopupMenu::new();
-            let is_key = cfg.keys.get(flat).is_some_and(|k| k.is_keyboard());
-            sub.item(
-                CMD_KEY_CHANGE_BASE + flat as u32,
-                tr(T::MenuChangeKey),
-                false,
-                can_bind && is_key,
-            );
-            if let Some(m) = move_to_tab_menu(cfg, flat) {
-                sub.submenu(tr(T::MenuMoveToTab), m);
-            }
-            sub.item(
-                CMD_KEY_REMOVE_BASE + flat as u32,
-                tr(T::MenuRemove),
-                false,
-                true,
-            );
-            keys.submenu(&format!("{}. {label}", flat + 1), sub);
-        }
-    }
-    keys.separator();
-    keys.item(CMD_RESET_KEYS, tr(T::MenuResetKeys), false, true);
+    keys.item(
+        CMD_ENTRIES_WINDOW,
+        tr(T::MenuOverallSettings),
+        false,
+        !s.binding,
+    );
     menu.submenu(tr(T::MenuEntries), keys);
 
     // --- Pestañas ---

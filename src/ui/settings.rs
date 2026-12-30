@@ -97,6 +97,8 @@ struct Ctl {
     interval: HWND,
     hotkey: HWND,
     hotkey_change: HWND,
+    entries_count: HWND,
+    entries: HWND,
     reset: HWND,
     swatch: [HWND; 3],
     r: [HWND; 3],
@@ -369,28 +371,7 @@ fn create(owner: HWND) -> Option<HWND> {
                     GetSystemMetrics(SM_CYSCREEN) / 2,
                 )
             };
-        // Siempre entera dentro del área de trabajo del monitor donde cae el centro.
-        let mut mi: MONITORINFO = zeroed();
-        mi.cbSize = size_of::<MONITORINFO>() as u32;
-        let around = RECT {
-            left: cx,
-            top: cy,
-            right: cx + 1,
-            bottom: cy + 1,
-        };
-        let work =
-            if GetMonitorInfoW(MonitorFromRect(&around, MONITOR_DEFAULTTONEAREST), &mut mi) != 0 {
-                mi.rcWork
-            } else {
-                RECT {
-                    left: 0,
-                    top: 0,
-                    right: GetSystemMetrics(SM_CXSCREEN),
-                    bottom: GetSystemMetrics(SM_CYSCREEN),
-                }
-            };
-        let x = (cx - w / 2).clamp(work.left, (work.right - w).max(work.left));
-        let y = (cy - h / 2).clamp(work.top, (work.bottom - h).max(work.top));
+        let (x, y) = place_centered(cx, cy, w, h);
         let title = wide(&format!("{} — {}", win::APP_NAME, tr(T::SetTitle)));
         let hwnd = CreateWindowExW(
             0,
@@ -713,6 +694,17 @@ fn create(owner: HWND) -> Option<HWND> {
             0,
             body,
         );
+        c.entries_count = child(p, "STATIC", "", 0, 0, (16, 387, 318, 18), 0, body);
+        c.entries = child(
+            p,
+            "BUTTON",
+            tr(T::MenuOverallSettings),
+            push,
+            0,
+            (338, 383, 170, 25),
+            0,
+            body,
+        );
         c.reset = child(
             p,
             "BUTTON",
@@ -1002,6 +994,10 @@ fn refresh() {
             trf(T::SetHotkeyUnavailable, &[&snap.hotkey])
         };
         set_text(c.hotkey, &hotkey);
+        set_text(
+            c.entries_count,
+            &trf(T::EntCount, &[&cfg.keys.len(), &MAX_KEYS]),
+        );
 
         // Colores: los campos que ya representan el color no se tocan (no se pierde lo que el
         // usuario está escribiendo, como «007» o «#f6a»).
@@ -1274,6 +1270,10 @@ fn on_command(src: HWND, code: u32) {
         h if clicked && h == c.hotkey_change => {
             close(After::BindHotkey);
             return;
+        }
+        h if clicked && h == c.entries => {
+            entries::open(me);
+            None
         }
         h if clicked && h == c.reset => {
             let Some(name) = with_app(|app| app.active.name.clone()) else {

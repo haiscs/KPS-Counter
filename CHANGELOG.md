@@ -2,6 +2,32 @@
 
 All notable changes to KPS Counter. Versions follow [Semantic Versioning](https://semver.org).
 
+## [2.1.1] — 2026-12-30
+
+### Changed
+
+- **Arrange by dragging** works in every direction. Entries stretch from their four edges (not only
+  right and bottom), can be placed left of the first column, and with *1/2* or *1/4 spacing* also
+  half or a quarter of a cell higher or lower.
+- While arranging, an entry in the way moves to the next row (or to the next column when
+  stretching up or down) instead of blocking. If there's no room, a new one is created.
+- The window and the size of the cells no longer change while you stretch an entry, only when you
+  release. The new size is shown on the entry.
+- Empty columns at the left of the grid (top, in *Columns*) are no longer kept: the grid starts at
+  the first entry. Gaps between entries stay as they are.
+- **Entries**: with many keys the menu didn't fit on the screen. It now only has *Add key…*, *Add
+  mouse button*, *Add mouse wheel* and **Overall settings…**, a window with the full list of
+  entries to add, change, move to another tab, remove or reset them. The same window opens from
+  *Open Settings… › This profile*.
+
+### Fixed
+
+- **OBS output** (Browser Source): the image froze while the window was hidden or minimized. It
+  now keeps updating, including decimals, graph, heatmap, GIFs and videos. With the OBS output
+  off, a hidden window still draws nothing.
+- OBS output: some requests were cut off without an answer, which dropped frames.
+- GIFs and videos could stay paused after hiding the window and showing it again.
+
 ## [2.1.0] — 2026-12-12
 
 ### Added
@@ -153,6 +179,7 @@ First public release.
 - Overlay: always on top, borderless, transparent, click-through; hide/show shortcut.
 - Start with Windows (hidden), configurable autosave, English and Spanish.
 
+[2.1.1]: https://github.com/haiscs/KPS-Counter/releases/tag/2.1.1
 [2.1.0]: https://github.com/haiscs/KPS-Counter/releases/tag/2.1.0
 [2.0.0]: https://github.com/haiscs/KPS-Counter/releases/tag/2.0.0
 [1.1.2]: https://github.com/haiscs/KPS-Counter/releases/tag/1.1.2

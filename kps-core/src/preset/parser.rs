@@ -153,7 +153,8 @@ type ParsedInputs = (
 /// el esquema 5; los anteriores se convierten al leer), y se respeta tal cual, con huecos (se
 /// devuelve como `(entrada, posición)`). Una entrada sin «position» va tras la anterior de su
 /// línea; una posición que pisa otra entrada o no cabe se recoloca en el primer hueco libre de
-/// su línea, con un aviso. «width» y «height» (cuartos, 4 si faltan) son su tamaño.
+/// su línea, con un aviso. «width» y «height» (cuartos, 4 si faltan) son su tamaño;
+/// «offset», cuántos cuartos empieza por debajo del inicio de su línea (0 si falta).
 fn parse_inputs(items: &[Value], tab_ids: &[u32], warnings: &mut Vec<String>) -> ParsedInputs {
     let mut entries: Vec<(usize, u64, u64, usize, KeyId)> = Vec::new();
     let mut columns: Vec<(KeyId, usize)> = Vec::new();
@@ -170,6 +171,7 @@ fn parse_inputs(items: &[Value], tab_ids: &[u32], warnings: &mut Vec<String>) ->
             let span = crate::layout::Span {
                 w: w.unwrap_or(d.w),
                 h: h.unwrap_or(d.h),
+                drop: quarters("offset").unwrap_or(0),
             };
             if !span.is_default() && !spans.iter().any(|&(k, _)| k == key) {
                 if span.clamped() != span {
@@ -851,11 +853,45 @@ mod tests {
         let c = &p.config;
         assert_eq!(c.spacing, crate::layout::Spacing::Quarter);
         assert_eq!(c.view_cols(0), vec![0, 9, 2]);
-        assert_eq!(c.span_of(KeyId::Z), crate::layout::Span { w: 7, h: 4 });
+        assert_eq!(c.span_of(KeyId::Z), crate::layout::Span::new(7, 4));
         assert_eq!(c.span_of(KeyId::X).w, crate::layout::MAX_SPAN_W);
         assert_eq!(warnings.len(), 1, "{warnings:?}");
         let again = from_json(&to_json(&p, 1), "x").unwrap().0;
         assert_eq!(again.config, p.config);
+    }
+
+    #[test]
+    fn entries_below_the_start_of_their_line_survive_the_file() {
+        // X empieza media casilla por debajo de Z; C, un cuarto por debajo de su línea.
+        let text = r#"{ "schema_version": 5, "name": "d", "configuration": { "inputs": [
+            { "id": "key:0x002C", "line": 0, "position": 0, "height": 6 },
+            { "id": "key:0x002D", "line": 0, "position": 4, "offset": 2 },
+            { "id": "key:0x002E", "line": 1, "position": 8, "offset": 1 }
+        ] } }"#;
+        let (p, warnings, _) = from_json(text, "x").unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let at: Vec<_> = p
+            .config
+            .view_places(0)
+            .1
+            .iter()
+            .map(|p| (p.x, p.y, p.h))
+            .collect();
+        assert_eq!(at, vec![(0, 0, 6), (4, 2, 4), (8, 5, 4)]);
+        let v: Value = serde_json::from_str(&to_json(&p, 1)).unwrap();
+        let inputs = &v["configuration"]["inputs"];
+        assert!(inputs[0].get("offset").is_none());
+        assert_eq!(inputs[1]["offset"].as_u64(), Some(2));
+        assert!(inputs[1].get("width").is_none());
+        assert_eq!(from_json(&to_json(&p, 1), "x").unwrap().0.config, p.config);
+        // Un valor imposible (dos entradas en el mismo sitio) no se dibuja encima de otra.
+        let bad = r#"{ "schema_version": 5, "configuration": { "inputs": [
+            { "id": "key:0x002C", "line": 0, "position": 0, "offset": 4 },
+            { "id": "key:0x002D", "line": 1, "position": 0 }
+        ] } }"#;
+        let c = from_json(bad, "x").unwrap().0.config;
+        let (_, p) = c.view_places(0);
+        assert!(!p[0].overlaps(&p[1]));
     }
 
     #[test]
@@ -888,7 +924,7 @@ mod tests {
             (Some(7), Some(0), Some(12)),
             "«position» es la posición en cuartos (con el hueco), no el índice"
         );
-        assert_eq!(inputs[3]["position"].as_u64(), Some(4));
+        assert_eq!(inputs[3]["position"].as_u64(), Some(0));
         // Solo las entradas estiradas llevan tamaño; el paso va en «layout».
         assert_eq!(
             (inputs[4]["width"].as_u64(), inputs[4]["height"].as_u64()),

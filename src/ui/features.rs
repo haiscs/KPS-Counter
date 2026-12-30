@@ -179,6 +179,7 @@ impl App {
     /// Ajusta temporizadores, imágenes, sonido y servidor a la configuración actual. Barato: se
     /// llama tras cualquier cambio de preferencias.
     pub(super) fn fx_sync(&mut self) {
+        self.fx_sync_obs();
         let f = &self.config.features;
         // --- Temporizador compartido ---
         let tap_active = self.shared.with_tap(|_| ()).is_some();
@@ -195,8 +196,8 @@ impl App {
         if self.fx.flash_until.is_some() {
             period = period.min(33);
         }
-        if !self.is_visible() && !tap_active {
-            period = u32::MAX; // oculta: nada que animar
+        if !self.is_watched() && !tap_active {
+            period = u32::MAX; // oculta y sin OBS: nada que animar
         }
         if period != self.fx.timer_ms {
             self.fx.timer_ms = period;
@@ -230,8 +231,30 @@ impl App {
 
         // --- Imágenes ---
         self.fx_reload_media(false);
+        // Al volver a mostrar la ventana, los GIF y vídeos en pausa continúan.
+        self.fx_schedule_media();
 
-        // --- Servidor para OBS ---
+        // --- Cambio automático de perfil ---
+        let want_auto = self.fx.globals.auto_switch;
+        if want_auto != self.fx.auto_timer {
+            self.fx.auto_timer = want_auto;
+            // SAFETY: temporizador de la ventana propia.
+            unsafe {
+                if want_auto {
+                    SetTimer(self.hwnd, TIMER_AUTO, AUTO_POLL_MS, None);
+                } else {
+                    KillTimer(self.hwnd, TIMER_AUTO);
+                }
+            }
+            if !want_auto {
+                self.fx.auto = AutoSwitch::default();
+            }
+        }
+    }
+
+    /// Arranca o detiene el servidor para OBS según las opciones generales. Va antes que los
+    /// temporizadores: con OBS activo siguen en marcha aunque la ventana esté oculta.
+    pub(super) fn fx_sync_obs(&mut self) {
         let g = self.fx.globals;
         let want_port = g.obs_enabled.then_some(g.obs_port);
         if want_port != self.fx.obs.as_ref().map(|s| s.port) {
@@ -251,24 +274,8 @@ impl App {
                 }
             }
             self.fx.obs_port = want_port.unwrap_or(0);
+            OBS_ACTIVE.store(self.fx.obs.is_some(), Ordering::Release);
             invalidate(self.hwnd);
-        }
-
-        // --- Cambio automático de perfil ---
-        let want_auto = g.auto_switch;
-        if want_auto != self.fx.auto_timer {
-            self.fx.auto_timer = want_auto;
-            // SAFETY: temporizador de la ventana propia.
-            unsafe {
-                if want_auto {
-                    SetTimer(self.hwnd, TIMER_AUTO, AUTO_POLL_MS, None);
-                } else {
-                    KillTimer(self.hwnd, TIMER_AUTO);
-                }
-            }
-            if !want_auto {
-                self.fx.auto = AutoSwitch::default();
-            }
         }
     }
 
@@ -276,7 +283,8 @@ impl App {
     pub(super) fn fx_reload_globals(&mut self) {
         self.fx.globals = crate::settings::load(&self.settings_path);
         self.fx.media.key.clear();
-        self.fx_sync();
+        // También el KPS con decimales: depende de si la salida para OBS está activa.
+        self.sync_runtime(false);
     }
 
     /// Carga (o descarga) las imágenes de la vista actual. `force`: aunque nada haya cambiado
@@ -357,7 +365,7 @@ impl App {
         // SAFETY: temporizador de la ventana propia.
         unsafe {
             match due {
-                Some(t) if self.is_visible() || self.fx.obs.is_some() => {
+                Some(t) if self.is_watched() => {
                     let ms = t
                         .saturating_duration_since(Instant::now())
                         .as_millis()
@@ -571,17 +579,19 @@ impl App {
         }
     }
 
+    /// Tiempo que falta para poder enviar otro fotograma a OBS (`None` = ya).
+    pub(super) fn fx_obs_wait(&self) -> Option<Duration> {
+        OBS_MIN_FRAME
+            .checked_sub(self.fx.obs_last?.elapsed())
+            .filter(|d| d.as_millis() > 0)
+    }
+
     /// Envía el fotograma recién pintado al servidor para OBS (como mucho ~30 por segundo).
     pub(super) fn fx_after_paint(&mut self) {
         if self.fx.obs.is_none() {
             return;
         }
-        let now = Instant::now();
-        if self
-            .fx
-            .obs_last
-            .is_some_and(|t| now.duration_since(t) < OBS_MIN_FRAME)
-        {
+        if self.fx_obs_wait().is_some() {
             // Demasiado pronto: el siguiente fotograma lo enviará.
             // SAFETY: temporizador de la ventana propia.
             unsafe {
@@ -595,7 +605,7 @@ impl App {
             self.frame_pending = true;
             return;
         }
-        self.fx.obs_last = Some(now);
+        self.fx.obs_last = Some(Instant::now());
         let transparent = self.config.transparent_background;
         if let Some((w, h, rgba)) = self.renderer.snapshot_rgba(transparent) {
             if let Some(server) = &self.fx.obs {

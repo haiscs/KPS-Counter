@@ -127,10 +127,24 @@ pub struct DragView<'a> {
     pub indicator: Option<RECT>,
     pub indicator_frame: bool,
     pub label: &'a [u16],
+    /// Al estirar, el tamaño nuevo (sustituye al nombre): si la entrada crece más allá del borde
+    /// no se vería de otro modo, porque la ventana no cambia hasta soltar.
+    pub size: Vec<u16>,
     /// `false` si el cursor está fuera de la zona de entradas (soltar cancela).
     pub valid: bool,
     /// Pestaña sobre la que se soltaría la entrada (se resalta): mover a otra pestaña.
     pub tab_target: Option<RECT>,
+    /// Entradas que cambiarían de sitio al soltar.
+    pub moved: Vec<Moved>,
+}
+
+/// Una entrada que se aparta (o se intercambia) durante un arrastre o un estirado.
+pub struct Moved {
+    /// Índice en la lista plana.
+    pub index: usize,
+    /// Su sitio nuevo o, sin `frame`, una barra en el borde por el que quedaría fuera.
+    pub to: RECT,
+    pub frame: bool,
 }
 
 /// Estado visual del arrastre de una pestaña (reordenar).
@@ -1867,6 +1881,33 @@ fn heat_strip(
     Some(heat.len() - 1)
 }
 
+/// Entrada que se apartaría al soltar: su celda se muestra vacía y, en su sitio nuevo, una copia
+/// tenue (o una barra, si es una fila o columna que aún no existe).
+fn draw_moved(dc: HDC, source: RECT, m: &Moved, label: &[u16], pal: &Palette, font: HFONT) {
+    // SAFETY: DC del búfer trasero; se restauran el pincel y el lápiz originales.
+    unsafe {
+        let old_brush = SelectObject(dc, GetStockObject(DC_BRUSH));
+        let old_pen = SelectObject(dc, GetStockObject(NULL_PEN));
+        SetDCBrushColor(dc, pal.background);
+        FillRect(dc, &source, GetStockObject(DC_BRUSH) as HBRUSH);
+        draw_dotted_outline(dc, source, pal.muted, tile_radius(source));
+        let r = m.to;
+        if m.frame {
+            let radius = tile_radius(r);
+            SetDCBrushColor(dc, pal.tile);
+            RoundRect(dc, r.left, r.top, r.right + 1, r.bottom + 1, radius, radius);
+            draw_dotted_outline(dc, r, pal.accent, radius);
+            let flags = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS;
+            draw_text(dc, font, pal.text, r, flags, label);
+        } else {
+            SetDCBrushColor(dc, pal.accent);
+            FillRect(dc, &r, GetStockObject(DC_BRUSH) as HBRUSH);
+        }
+        SelectObject(dc, old_pen);
+        SelectObject(dc, old_brush);
+    }
+}
+
 /// Capa del arrastre: hueco en la celda de origen, barra de inserción y copia flotante.
 fn draw_drag(dc: HDC, source: RECT, drag: &DragView, pal: &Palette, font: HFONT) {
     let radius = tile_radius(source);
@@ -1893,7 +1934,11 @@ fn draw_drag(dc: HDC, source: RECT, drag: &DragView, pal: &Palette, font: HFONT)
             fg,
             g,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
-            drag.label,
+            if drag.size.is_empty() {
+                drag.label
+            } else {
+                &drag.size
+            },
         );
         // La barra de inserción va encima de todo, con el color del texto (contrasta con el
         // fondo, las teclas y la copia flotante) y un borde de acento.
@@ -2170,6 +2215,10 @@ impl Renderer {
 
         if let Some(drag) = &view.drag {
             if c.show_tiles && drag.from < c.key_count {
+                for m in drag.moved.iter().filter(|m| m.index < c.key_count) {
+                    let label = view.labels.get(m.index).map_or(&[][..], Vec::as_slice);
+                    draw_moved(dc, lay.cells[m.index], m, label, &c.palette, c.ghost_font.0);
+                }
                 draw_drag(dc, lay.cells[drag.from], drag, &c.palette, c.ghost_font.0);
             }
             // Soltar sobre otra pestaña mueve la entrada allí: la pestaña se resalta.
@@ -2284,7 +2333,7 @@ mod tests {
                         let n: usize = sizes.iter().sum();
                         // Una entrada estirada (1,5 × 1) para comprobar que también cabe.
                         let mut spans = vec![layout::Span::default(); n];
-                        spans[0] = layout::Span { w: 6, h: 4 };
+                        spans[0] = layout::Span::new(6, 4);
                         let cols = layout::sequential_cols(&sizes, &spans);
                         let l = layout(w, h, compact, &sizes, &cols, &spans, vertical, 0);
                         assert!(l.header.top >= 0 && l.keys.bottom <= h && l.keys.right <= w);

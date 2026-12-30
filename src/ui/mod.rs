@@ -30,6 +30,7 @@
 
 mod arrange;
 mod commands;
+mod entries;
 mod features;
 mod form;
 mod history;
@@ -71,8 +72,9 @@ use std::time::{Duration, Instant};
 use window::*;
 use windows_sys::Win32::Foundation::{GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    BeginPaint, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromRect, MonitorFromWindow,
-    ScreenToClient, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, PAINTSTRUCT,
+    BeginPaint, EndPaint, GetDC, GetMonitorInfoW, InvalidateRect, MonitorFromRect,
+    MonitorFromWindow, ReleaseDC, ScreenToClient, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    MONITOR_DEFAULTTONULL, PAINTSTRUCT,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Controls::Dialogs::{
@@ -98,6 +100,8 @@ const PRECISION_PERIOD: Duration = Duration::from_millis(1);
 const TIMER_DECAY: usize = 1;
 const TIMER_FRAME: usize = 2;
 const TIMER_SAVE: usize = 3;
+/// Fotograma en memoria para OBS con la ventana oculta o minimizada (4–6: ver `features`).
+const TIMER_OFFSCREEN: usize = 7;
 /// Guardado periódico de la memoria del preset (solo si cambió algo). Un cierre inesperado
 /// pierde como mucho las pulsaciones de este intervalo; un cierre normal no pierde ninguna.
 const SAVE_INTERVAL_MS: u32 = 30_000;
@@ -118,11 +122,17 @@ const MIN_CELL_H: i32 = 30;
 /// el icono de la bandeja).
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(u32::MAX);
 
+/// Salida para OBS activa: con la ventana oculta o minimizada se sigue dibujando, en memoria.
+static OBS_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// Ya hay un fotograma en memoria programado (`TIMER_OFFSCREEN`): no se reinicia el temporizador,
+/// o una ráfaga de pulsaciones lo retrasaría sin fin.
+static OFFSCREEN_PENDING: AtomicBool = AtomicBool::new(false);
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BindTarget {
     AddKey,
-    /// Añadir en la celda vacía elegida (línea, columna) de la pestaña visible.
-    AddKeyAt(usize, usize),
+    /// Añadir en el hueco elegido (x, y en cuartos; ver [`layout::Place`]) de la pestaña visible.
+    AddKeyAt(i32, i32),
     ReplaceKey(usize),
     Hotkey,
     /// Atajo para reiniciar la sesión (2.0.0).
@@ -157,41 +167,65 @@ struct Drag {
     /// `false` hasta superar la distancia mínima de arrastre (un clic no mueve nada).
     active: bool,
     target: Option<Target>,
-    /// Distribución resultante de soltar en `target` (`None`: no cambiaría nada).
-    result: Option<(Vec<KeyId>, Vec<usize>, Vec<usize>)>,
-    /// Distribución al empezar. Si cambiase durante el arrastre, el resultado se descarta.
-    base: (Vec<KeyId>, Vec<usize>, bool),
-    /// Columnas de `base` (con huecos).
-    base_cols: Vec<usize>,
-    /// Tamaños de `base`.
-    base_spans: Vec<layout::Span>,
-    /// Distancia (píxeles, a lo largo de la línea) entre el borde inicial de la entrada y el
-    /// punto agarrado: la entrada se coloca donde quedaría ese borde.
-    offset: i32,
+    /// Sitio de cada entrada al soltar en `target` (`None`: no cambiaría nada).
+    result: Option<Vec<layout::Place>>,
+    base: Base,
+    /// Distancia en píxeles (a lo largo de la línea, entre líneas) desde la esquina de la entrada
+    /// hasta el punto agarrado: la entrada se coloca donde quedaría esa esquina.
+    offset: (i32, i32),
     /// Otra pestaña bajo el cursor: soltar mueve allí la entrada.
     tab_target: Option<usize>,
+}
+
+/// Distribución de la pestaña al empezar un arrastre o un estirado. Mientras dura el gesto todo
+/// se calcula y se dibuja sobre ella (la escala no cambia); si cambiase por otra causa, el
+/// resultado se descarta.
+#[derive(Clone, PartialEq)]
+struct Base {
+    keys: Vec<KeyId>,
+    places: Vec<layout::Place>,
+    vertical: bool,
 }
 
 /// Borde de una entrada que se arrastra para estirarla.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Edge {
+    Left,
     Right,
+    Top,
     Bottom,
+}
+
+impl Edge {
+    /// Izquierdo o derecho (se arrastra en horizontal).
+    pub(super) fn is_horizontal(self) -> bool {
+        matches!(self, Edge::Left | Edge::Right)
+    }
+
+    /// Lado en el sentido de las líneas (con columnas, los ejes se intercambian).
+    fn side(self, vertical: bool) -> layout::Side {
+        use layout::Side;
+        match (self, vertical) {
+            (Edge::Left, false) | (Edge::Top, true) => Side::Left,
+            (Edge::Right, false) | (Edge::Bottom, true) => Side::Right,
+            (Edge::Top, false) | (Edge::Left, true) => Side::Top,
+            (Edge::Bottom, false) | (Edge::Right, true) => Side::Bottom,
+        }
+    }
 }
 
 /// Estirado de una entrada: como el arrastre, no cambia nada hasta soltar.
 struct Resize {
-    /// Entrada (índice en la pestaña visible) y su identificador.
+    /// Entrada (índice en la pestaña visible).
     index: usize,
-    key: KeyId,
     edge: Edge,
-    /// Punto donde se pulsó y tamaño al empezar.
+    /// Punto donde se pulsó.
     grab: (i32, i32),
-    base: layout::Span,
-    /// Píxeles por cuarto (horizontal, vertical) al empezar.
+    base: Base,
+    /// Píxeles por cuarto (horizontal, vertical).
     quarter: (f32, f32),
-    /// Tamaño provisional (válido) que se dibuja y se aplicará al soltar.
-    span: layout::Span,
+    /// Sitio provisional de cada entrada, el que se aplicará al soltar.
+    result: Vec<layout::Place>,
 }
 
 /// Pulsación sobre la cabecera de una pestaña: un clic la activa; en modo «Organizar», un
@@ -227,7 +261,7 @@ struct App {
     /// Estirado en curso (borde derecho o inferior de una entrada, en modo «Organizar»).
     resize: Option<Resize>,
     /// Celda vacía (línea, columna) donde se abrió el último menú en modo «Organizar».
-    menu_cell: Option<(usize, usize)>,
+    menu_cell: Option<(i32, i32)>,
     /// Nombres de las pestañas para la barra (vacío con una sola pestaña).
     tab_names: Vec<Vec<u16>>,
     tab_drag: Option<TabDrag>,
@@ -247,6 +281,8 @@ struct App {
     tray: tray::Tray,
     custom_colors: [u32; 16],
     last_paint: Option<Instant>,
+    /// Último tamaño del área de cliente (minimizada, Windows devuelve 0 × 0).
+    last_client: (i32, i32),
     frame_pending: bool,
     /// Último error de guardado mostrado (no se repite el mismo aviso cada 30 s).
     last_error: Option<String>,
@@ -300,9 +336,61 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     })
 }
 
+/// Pide un repintado. Windows no envía WM_PAINT a una ventana oculta o minimizada: si la salida
+/// para OBS está activa, se programa en su lugar un fotograma en memoria.
 fn invalidate(hwnd: HWND) {
     // SAFETY: invalidar una ventana (válida o ya destruida) no tiene efectos adversos.
     unsafe { InvalidateRect(hwnd, null(), 0) };
+    if OBS_ACTIVE.load(Ordering::Acquire) && !on_screen(hwnd) {
+        schedule_offscreen(hwnd, MIN_FRAME);
+    }
+}
+
+/// `true` si la ventana está visible y sin minimizar (recibe WM_PAINT).
+fn on_screen(hwnd: HWND) -> bool {
+    // SAFETY: consultas sin efectos; con una ventana ya destruida devuelven 0.
+    unsafe { IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0 }
+}
+
+/// Programa el siguiente fotograma en memoria, si no hay ya uno en camino.
+fn schedule_offscreen(hwnd: HWND, wait: Duration) {
+    if !OFFSCREEN_PENDING.swap(true, Ordering::AcqRel) {
+        // SAFETY: temporizador de la ventana propia (falla sin más si ya se destruyó).
+        let id = unsafe { SetTimer(hwnd, TIMER_OFFSCREEN, wait.as_millis() as u32, None) };
+        if id == 0 {
+            OFFSCREEN_PENDING.store(false, Ordering::Release);
+        }
+    }
+}
+
+/// Esquina de una ventana de `w` × `h` centrada en (`cx`, `cy`), siempre entera dentro del área de
+/// trabajo del monitor donde cae el centro.
+fn place_centered(cx: i32, cy: i32, w: i32, h: i32) -> (i32, i32) {
+    let around = RECT {
+        left: cx,
+        top: cy,
+        right: cx + 1,
+        bottom: cy + 1,
+    };
+    // SAFETY: consultas del monitor con estructuras locales de tamaño correcto.
+    let work = unsafe {
+        let mut mi: MONITORINFO = zeroed();
+        mi.cbSize = size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(MonitorFromRect(&around, MONITOR_DEFAULTTONEAREST), &mut mi) != 0 {
+            mi.rcWork
+        } else {
+            RECT {
+                left: 0,
+                top: 0,
+                right: GetSystemMetrics(SM_CXSCREEN),
+                bottom: GetSystemMetrics(SM_CYSCREEN),
+            }
+        }
+    };
+    (
+        (cx - w / 2).clamp(work.left, (work.right - w).max(work.left)),
+        (cy - h / 2).clamp(work.top, (work.bottom - h).max(work.top)),
+    )
 }
 
 fn scale(value: i32, dpi: u32) -> i32 {
@@ -465,6 +553,7 @@ pub fn run(
         tray,
         custom_colors: [0; 16],
         last_paint: None,
+        last_client: (0, 0),
         frame_pending: false,
         last_error: None,
         pending_notices: Vec::new(),

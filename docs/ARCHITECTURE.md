@@ -90,7 +90,8 @@ src/
     ├── settings_fx.rs  Its Features and Extras pages and the 2.0 controls of the others
     ├── features.rs  Runtime of the 2.0 features: timers, graph, heatmap, alert, media, OBS,
     │                tapping test, automatic profile switch
-    ├── form.rs      Small modal form (list + controls) for hands, heatmap levels, key images
+    ├── entries.rs   Entries window (*Overall settings*): full list, add, change, move, remove
+    ├── form.rs      Small modal form (list + controls) for entries, hands, heatmap levels, key images
     ├── history.rs   History and charts window, CSV export
     ├── updates.rs   First-run question and the check/download/apply flow
     ├── prompt.rs    Text and question dialogs
@@ -126,7 +127,7 @@ scripts/build-release.ps1  Builds the published .exe without local paths
 | **Interface** | Windows, menus, painting, commands; composes the normal saves. | Write files itself (only if the save thread is unavailable). |
 | **Save** (`kps-saver`) | Writes every save of the profile, in order. | Run two writes of the same file at once. |
 | **Tickers** | High-resolution timers: decimal KPS at 1000 Hz and the autosave interval. They only post a message. | Touch the statistics. |
-| **OBS** (`kps-obs` + one per connection) | Accepts local connections and answers with the page or the last PNG frame (encoded once per frame, on request). | Touch the window; frames are handed over through a mutex by the interface thread after painting. |
+| **OBS** (`kps-obs` + one per connection) | Accepts local connections and answers with the page or the last PNG frame (encoded once per frame, on request). | Touch the window; frames are handed over through a mutex by the interface thread after painting (in memory, on a timer, while the window is hidden or minimized). |
 | **Updates** (`kps-update`) | Checks the latest release and downloads it. | Replace the `.exe`: that happens on the interface thread, after asking if the mode says so. |
 | **Auto switch** (`kps-autoswitch`) | Reads the profiles of the folder to find the one for the program in front. | Open it: it posts the result to the interface thread. |
 
@@ -250,8 +251,8 @@ other's statistics.
 | **Wheel by notches** (`WHEEL_DELTA` accumulator per axis) | High-resolution wheels send fractions of a notch; counting events would inflate them. |
 | **Clicks on our own windows ignored** (`WindowFromPoint` + process, presses only) | Arranging the entries or using the menu must not add MB1/MB2. Releases are still processed so a button is never left "stuck". |
 | **Grid with a column per entry** (`layout::fit`) | The column belongs to the entry, not its index: it survives every operation and nothing is packed. Repeated or out-of-range columns go to the first free cell, with a notice. |
-| **Positions and sizes in quarter cells** (`layout::UNIT`, `Span`) | One integer unit covers whole, 1/2 and 1/4 steps with no floating point in the saved data, so moving and stretching stay exact and reversible. The spacing only rounds new moves; it never moves existing entries. `is_valid` / `can_resize` reject any overlap (tall entries included) and `cap_heights` trims heights that would cover a later line, so a stored layout is always drawable. Schema 4 files are converted by multiplying `position` by 4. |
-| **Transactional drag over fixed geometry** | The target is always computed against the original layout: the same point always gives the same target, with no jumps. `layout::apply` returns a new layout or nothing; it's adopted only on drop and saved once. If the configuration changed during the drag, the result is discarded. |
+| **Positions and sizes in quarter cells** (`layout::UNIT`, `Span`) | One integer unit covers whole, 1/2 and 1/4 steps with no floating point in the saved data, so moving and stretching stay exact and reversible. The spacing only rounds new moves; it never moves existing entries. Together with `Span::drop` (how far an entry starts below its line) they give each entry a rectangle (`Place`) at any quarter in both directions; `to_lines` turns the rectangles back into the saved lines and `cap_heights` repairs a hand-edited file, so a stored layout is always drawable. Schema 4 files are converted by multiplying `position` by 4. |
+| **Transactional drag over fixed geometry** | The target is always computed against the original layout: the same point always gives the same target, with no jumps. `layout::move_to` and `layout::stretch` return the new places in the coordinates of the original one (what's in the way goes to the next row or column), so the preview is drawn at the same scale; the result is adopted only on release, when the grid (and, if needed, the window) is laid out again, and saved once. If the configuration changed during the drag, the result is discarded. |
 | **Profile lock with a named mutex, failing closed** | Atomic across processes and released by Windows when the process ends: no stale lock files. If exclusivity can't be guaranteed, the profile isn't opened. |
 | **Selector with native controls** (EDIT, BUTTON, ListView) | No framework; the embedded manifest turns on Common Controls 6 for the modern look. |
 
