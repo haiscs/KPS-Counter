@@ -86,6 +86,13 @@ profile from the list.
 Right-click the window → **Entries** → **Add key…** and press the key you play with. Repeat for
 each key. Mouse buttons and the scroll wheel are in the same menu.
 
+**Entries** → **Overall settings…** opens a window with the full list, to add, change, move or
+remove any of them.
+
+<p align="center">
+  <img src="docs/screenshots/entries-en.png" width="460" alt="Entries window with the list of keys">
+</p>
+
 That's it. Start playing and watch the number go up.
 
 ---
@@ -101,7 +108,12 @@ Right-click → **Layout** → **Arrange by dragging**, then drag the keys where
 - every key keeps its own row and column, and **gaps stay where you leave them**
 - dropping a key on another one swaps them; nothing else moves
 - place keys **half or a quarter of a cell** apart (*Full* / *1/2* / *1/4 spacing*) and
-  **stretch** them by dragging their right or bottom edge (1, 1½, 1¾ keys…)
+  **stretch** them by dragging any of their four edges (1, 1½, 1¾ keys…)
+- a key in the way moves to the next row or column, and you see where before letting go
+
+<p align="center">
+  <img src="docs/screenshots/arrange-en.png" width="620" alt="Stretching E to the left: W, in the way, moves to a free place below">
+</p>
 
 <p align="center">
   <img src="docs/screenshots/layout-en.png" width="620" alt="Keys placed half a cell apart, with stretched Shift and Space keys">

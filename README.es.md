@@ -88,6 +88,13 @@ La interfaz empieza en inglés; para ponerla en español: clic derecho → **Ope
 Clic derecho en la ventana → **Entradas** → **Añadir tecla…** y pulsa la tecla con la que juegas.
 Repite con cada tecla. Los botones del ratón y la rueda están en el mismo menú.
 
+**Entradas** → **Ajustes generales…** abre una ventana con la lista completa, para añadir, cambiar,
+mover o quitar cualquiera de ellas.
+
+<p align="center">
+  <img src="docs/screenshots/entries-es.png" width="460" alt="Ventana de entradas con la lista de teclas">
+</p>
+
 Listo. Ponte a jugar y mira cómo sube el número.
 
 ---
@@ -103,7 +110,12 @@ Clic derecho → **Disposición** → **Organizar arrastrando**, y arrastra las 
 - cada tecla guarda su fila y su columna, y **los huecos se quedan donde los dejes**
 - si sueltas una tecla sobre otra, se intercambian; nada más se mueve
 - coloca teclas a **media casilla o a un cuarto** (*Paso completo* / *de 1/2* / *de 1/4*) y
-  **estíralas** arrastrando su borde derecho o inferior (1, 1½, 1¾ teclas…)
+  **estíralas** arrastrando cualquiera de sus cuatro bordes (1, 1½, 1¾ teclas…)
+- si una tecla estorba, pasa a la fila o columna siguiente, y ves adónde irá antes de soltar
+
+<p align="center">
+  <img src="docs/screenshots/arrange-es.png" width="620" alt="Al estirar la E hacia la izquierda, la W, que estorba, pasa a un hueco de abajo">
+</p>
 
 <p align="center">
   <img src="docs/screenshots/layout-es.png" width="620" alt="Teclas desplazadas media casilla, con Shift y Espacio estiradas">
